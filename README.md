@@ -14,7 +14,7 @@ Make me a soundboard from one of my videos, using https://github.com/andsmi/soun
 
 Your agent does the reading, so you don't have to. It asks which video, helps with [anything missing](#what-you-need), finds the good lines, checks who said what, and hands you a page of cartoon pictures. Tap one and it says the line.
 
-**Rather not do it yourself?** I'll make one for you, for a small fee, at **[Our Family Sounds](https://ourfamilysounds.com)**. You send the home video, tell me who's who, and get the finished soundboard back. It opens soon and isn't taking orders yet, but you can see how it works.
+**Rather not do it yourself?** **[Our Family Sounds](https://ourfamilysounds.com)** is open. I'll make one for you for $9.99. You send the home video, tell me who's who, and get the finished soundboard back.
 
 ### Why not just watch the video?
 
