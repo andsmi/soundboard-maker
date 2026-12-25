@@ -396,17 +396,18 @@ def cmd_reframe(a):
 
 
 def cmd_cut(a):
-    b = load(a.slug); d = b["_dir"]; how = lambda i: i.get("denoise") or b.get("denoise", "demucs"); key = lambda i: [i["start"], i["end"], how(i)]
+    b = load(a.slug); d = b["_dir"]; how = lambda i: i.get("denoise") or b.get("denoise", "soft"); begin = lambda i: t if i["start"] < (t := i.get("sound_from", 0)) < i["end"] else i["start"]  # after any noise before the first word
+    key = lambda i: [begin(i), i["end"], how(i)]
     todo = [i for i in chosen(b, a.ids) if i.get("cut_for") != key(i) or not (d / f"clips/{i['id']}.mp3").exists()]
     jobs = []
-    if bad := {how(i) for i in todo} - {"demucs", "deep", "none"}: die("denoise must be demucs, deep or none, not " + ", ".join(map(str, bad)))
-    for mode in ("demucs", "deep", "none"):
+    if bad := {how(i) for i in todo} - {"soft", "demucs", "deep", "none"}: die("denoise must be soft, demucs, deep or none, not " + ", ".join(map(str, bad)))
+    for mode in ("soft", "demucs", "deep", "none"):
         g = [i for i in todo if how(i) == mode]; n = min(3 if mode != "none" else 1, len(g))
         jobs += [(mode, g[k::n]) for k in range(n)]
     def run(j):
-        w = [x for i in j[1] for x in ("--window", f"{i['id']},{i['start']},{i['end']}")]
-        return subprocess.run(["uv", "run", *(DEEP if j[0] == "deep" else []), "--script", str(HERE / "clean_voice.py"), "-o", str(d / "clips"), "--denoise", j[0], "--movie", str(d / "work/dialogue.wav"), *w], capture_output=True, text=True)
-    for extra in {tuple(DEEP if m == "deep" else []) for m, _ in jobs}: subprocess.run(["uv", "run", *extra, "--script", str(HERE / "clean_voice.py"), "-h"], capture_output=True)  # install once, not three times at once
+        w = [x for i in j[1] for x in ("--window", f"{i['id']},{begin(i)},{i['end']}")]
+        return subprocess.run(["uv", "run", *(DEEP if j[0] in ("soft", "deep") else []), "--script", str(HERE / "clean_voice.py"), "-o", str(d / "clips"), "--denoise", j[0], "--movie", str(d / "work/dialogue.wav"), *w], capture_output=True, text=True)
+    for extra in {tuple(DEEP if m in ("soft", "deep") else []) for m, _ in jobs}: subprocess.run(["uv", "run", *extra, "--script", str(HERE / "clean_voice.py"), "-h"], capture_output=True)  # install once, not three times at once
     with ThreadPoolExecutor(3) as p:
         for (mode, g), r in zip(jobs, p.map(run, jobs)):
             print(r.stdout.strip() if not r.returncode else "FAILED " + r.stderr[-600:])
@@ -415,7 +416,7 @@ def cmd_cut(a):
     save(b); print(f"{sum(i.get('cut_for') == key(i) for i in items(b))} of {len(items(b))} clips cut")
 
 
-DEEP = ["--with", "deepfilternet==0.5.6"]  # only fetched for boards that need it
+DEEP = ["--with", "deepfilternet==0.5.6"]  # the noise cleaner, for soft and deep
 
 
 LOOK = "a 1990s American superhero comic book panel: bold black ink outlines, cross-hatching, saturated flat colours with halftone dots, slightly aged newsprint"
@@ -518,12 +519,40 @@ def engine(a, n):
     return eng
 
 
+def kit(b, i, style, w, note=""):
+    """Everything the artist gets: the pictures, copied into w, and the words."""
+    shutil.copy(still(b, i), w / "scene.jpg"); pics = [w / "scene.jpg"]
+    if style: pics.append(w / f"style{style.suffix}"); shutil.copy(style, pics[1])
+    more, who = extra_frames(b, i, w); return pics + more, prompt(b, i, style, note, who)
+
+
+def make_kits(b, jobs, note=""):
+    """For an agent that draws with its own image tool: one folder per picture, with prompt.txt and the pictures to attach."""
+    for name, bb, i, style in jobs:
+        w = b["_dir"] / "kits" / name; shutil.rmtree(w, ignore_errors=True); w.mkdir(parents=True)
+        pics, text = kit(bb, i, style, w, note); write(w / "prompt.txt", text); print(f"{w}: prompt.txt + " + ", ".join(p.name for p in pics))
+
+
+def keep(b, i):
+    """Note which still a drawing came from. Without this the board ignores the drawing."""
+    write(b["_dir"] / f"comics/{i['id']}.json", json.dumps({"pick": i.get("pick", N // 2)} | ({"crop": i["reframe"]["crop"]} if reframed(b, i) else {}) | ({"who": i["who"]} if i.get("who") else {})))
+
+
+def take(pairs, where):
+    """Save pictures drawn elsewhere: NAME=/path/picture"""
+    from PIL import Image
+    done = []
+    for x in pairs:
+        n, _, f = x.partition("="); f = Path(f).expanduser()
+        if not f.is_file(): die(f"use NAME=/path/picture.png, and the picture must exist: {x}")
+        out = where(n); out.parent.mkdir(exist_ok=True); Image.open(f).convert("RGB").save(out); done.append(n); print("saved", out)
+    return done
+
+
 def draw(b, i, style, eng, out, note=""):
     t = time.time()
     with tempfile.TemporaryDirectory() as w:
-        w = Path(w); shutil.copy(still(b, i), w / "scene.jpg"); pics = [w / "scene.jpg"]
-        if style: pics.append(w / f"style{style.suffix}"); shutil.copy(style, pics[1])
-        more, who = extra_frames(b, i, w); pics += more; text = prompt(b, i, style, note, who)
+        w = Path(w); pics, text = kit(b, i, style, w, note)
         try: log = by_openrouter(w, text, pics) if eng == "openrouter" else by_cli(eng, w, text, pics)
         except Exception as e: return f"FAILED {type(e).__name__}"
         if not (w / "result.png").exists(): return "FAILED " + log
@@ -538,27 +567,44 @@ def cmd_looks(a):
         k = next((x for x in L if x["name"].lower() == a.use.lower()), None) or die("looks: " + ", ".join(x["name"] for x in L))
         b["art"] = {x: k[x] for x in ("name", "look", "lettering") if k.get(x)}; save(b); print("using", k["name"]); return
     if a.dry_run: return print(*(f"--- {x['name']}\n{prompt(b | {'art': x}, i, None)}" for x in L), sep="\n")
-    eng = engine(a, len(L)); (d / "looks").mkdir(exist_ok=True); f = lambda n: d / f"looks/{n}.png"
-    with ThreadPoolExecutor(1 if eng == "agy" else 3) as p:
-        for x, r in zip(L, p.map(lambda n: draw(b | {"art": L[n]}, i, None, eng, f(n)), range(len(L)))): print(x["name"], r, flush=True)
+    if a.kit: return make_kits(b, [(f"look-{n}", b | {"art": x}, i, None) for n, x in enumerate(L)])
+    (d / "looks").mkdir(exist_ok=True); f = lambda n: d / f"looks/{n}.png"
+    if a.take:
+        if bad := [x for x in a.take if x.partition("=")[0] not in map(str, range(len(L)))]: die("looks are numbered from 0: " + ", ".join(bad))
+        take(a.take, f)
+    else: eng = engine(a, len(L))
+    with ThreadPoolExecutor(1 if a.take or eng == "agy" else 3) as p:
+        for x, r in [] if a.take else zip(L, p.map(lambda n: draw(b | {"art": L[n]}, i, None, eng, f(n)), range(len(L)))): print(x["name"], r, flush=True)
     sheet([("", [(x["name"], f(n)) for n, x in enumerate(L) if f(n).exists()])], d / "sheets/looks.jpg", 560)
 
 
 def cmd_comics(a):
     b = load(a.slug); d = b["_dir"]; (d / "comics").mkdir(exist_ok=True); style = next(iter(d.glob("style.*")), None)
+    if a.take:
+        by = {i["id"]: i for i in items(b)}
+        if bad := [x for x in a.take if x.partition("=")[0] not in by]: die("no such clip: " + ", ".join(bad))
+        todo = [by[n] for n in take(a.take, lambda n: d / f"comics/{n}.png")]
+        for i in todo: keep(b, i)
+        return comic_sheets(b, todo)
     todo = [i for i in chosen(b, a.ids) if a.redo or not drawn(b, i)]
     if a.redo and not a.ids: die("--redo needs the ids to redo")
     if a.dry_run:
         for i in todo: print(f"--- {i['id']}\n{prompt(b, i, style, a.note)}")
         print(len(todo), "to draw"); return
+    if a.kit: return make_kits(b, [(i["id"], b, i, style) for i in todo], a.note)
     eng = engine(a, len(todo))
     print(f"{len(todo)} to draw with {eng}", flush=True)
     def go(i):
         r = draw(b, i, style, eng, d / f"comics/{i['id']}.png", a.note)
-        if r.startswith("ok"): write(d / f"comics/{i['id']}.json", json.dumps({"pick": i.get("pick", N // 2)} | ({"crop": i["reframe"]["crop"]} if reframed(b, i) else {}) | ({"who": i["who"]} if i.get("who") else {})))
+        if r.startswith("ok"): keep(b, i)
         return i, r
     with ThreadPoolExecutor(1 if eng == "agy" else a.jobs) as p:
         for i, r in p.map(go, todo): print(i["id"], r, flush=True)
+    comic_sheets(b, todo)
+
+
+def comic_sheets(b, todo):
+    d = b["_dir"]
     have = [i for i in todo if drawn(b, i)]
     for k in range(0, len(have), 12):
         g = have[k:k + 12]; sheet([("", [(i["id"], d / f"comics/{i['id']}.png") for i in g[y:y + 3]]) for y in range(0, len(g), 3)], d / f"sheets/comics-{k // 12 + 1}.jpg", 560)
@@ -957,8 +1003,8 @@ def main():
     c("subs", cmd_subs, slug, A("text", nargs="*"), A("--at", nargs=2, type=float, metavar=("FROM", "TO")))
     c("frames", cmd_frames, slug, ids); c("cut", cmd_cut, slug, ids)
     c("reframe", cmd_reframe, slug, A("clips", nargs="*", help="id=left,top,right,bottom, each 0 to 1; just the id with --use or --undo"), A("--use", action="store_true", help="the user approved these"), A("--undo", action="store_true"), A("--all", action="store_true"))
-    c("comics", cmd_comics, slug, ids, A("--dry-run", action="store_true"), A("--redo", action="store_true"), A("--note", default="", help="extra direction for this drawing"), A("--jobs", type=int, default=6), A("--engine", choices=["codex", "agy", "openrouter"]), A("--paid", action="store_true", help="the user agreed to per-picture charges"))
-    c("looks", cmd_looks, slug, A("clip", help="the clip to draw in every look"), A("--use", help="choose this look for the whole board"), A("--dry-run", action="store_true"), A("--engine", choices=["codex", "agy", "openrouter"]), A("--paid", action="store_true"))
+    c("comics", cmd_comics, slug, ids, A("--dry-run", action="store_true"), A("--kit", action="store_true", help="draw nothing: write a folder per picture (prompt.txt and the pictures to attach) for an agent with its own image tool"), A("--take", nargs="+", metavar="NAME=FILE", help="save pictures that were drawn elsewhere"), A("--redo", action="store_true"), A("--note", default="", help="extra direction for this drawing"), A("--jobs", type=int, default=6), A("--engine", choices=["codex", "agy", "openrouter"]), A("--paid", action="store_true", help="the user agreed to per-picture charges"))
+    c("looks", cmd_looks, slug, A("clip", help="the clip to draw in every look"), A("--kit", action="store_true", help="draw nothing: write a folder per picture (prompt.txt and the pictures to attach) for an agent with its own image tool"), A("--take", nargs="+", metavar="NAME=FILE", help="save pictures that were drawn elsewhere"), A("--use", help="choose this look for the whole board"), A("--dry-run", action="store_true"), A("--engine", choices=["codex", "agy", "openrouter"]), A("--paid", action="store_true"))
     c("serve", cmd_serve, slug, A("--port", type=int, default=6540), A("--host", action="append", default=[], help="a tunnel's host name to answer to (localhost and Tailscale names already work)")); c("pack", cmd_pack, slug); c("who", cmd_who, slug, A("--answers", help="a file with the text the user pasted back, or -")); c("done", cmd_done, slug); c("publish", cmd_publish, slug, A("--yes", action="store_true"))
     a = p.parse_args(); a.f(a)
 
