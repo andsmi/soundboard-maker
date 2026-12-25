@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script>if(location.protocol!=='file:'&&!/\/$|\.html?$/.test(location.pathname))location.replace(location.pathname+'/')</script>
+<title>{{TITLE}} soundboard</title><meta name="robots" content="noindex">
+<!--{{META}}-->
+<style>
+*{box-sizing:border-box;min-width:0}
+/* A board's theme.css changes these */
+:root{color-scheme:dark;--ink:#14121a;--main:#c8202c;--accent:#ffd02e;--dark-accent:#a50f18;--panel:#23293f;--page:#1d2233;--on-page:#fff;--sky:radial-gradient(circle,#ffffff14 1.6px,transparent 2px) 0 0/14px 14px,linear-gradient(#1d2233,#3b4668);--title-font:"Avenir Next Condensed","Futura-CondensedExtraBold",Impact,sans-serif}
+body{margin:0;background:var(--page);color:#fff;font:16px/1.3 "Avenir Next",-apple-system,system-ui,sans-serif;padding-bottom:calc(96px + env(safe-area-inset-bottom));overflow-x:clip}
+#sky{position:fixed;inset:0;z-index:-1;background:var(--sky)}
+header{position:relative;overflow:hidden;background:var(--main);border-bottom:4px solid var(--ink);min-height:calc(190px + env(safe-area-inset-top));display:flex;align-items:flex-end}
+header>img{position:absolute;right:0;top:0;height:100%;width:min(68%,620px);object-fit:cover;object-position:30% 15%;-webkit-mask:linear-gradient(90deg,transparent,#000 34%);mask:linear-gradient(90deg,transparent,#000 34%)}
+.h{position:relative;width:100%;max-width:1240px;margin:auto;padding:calc(34px + env(safe-area-inset-top)) 16px 16px}
+h1{margin:0 0 10px;font:italic 900 clamp(38px,11vw,76px)/.86 var(--title-font);text-transform:uppercase;color:var(--accent);transform:skewY(-5deg);transform-origin:0 100%;-webkit-text-stroke:.16em var(--ink);paint-order:stroke fill;filter:drop-shadow(3px 4px 0 var(--ink))}
+h1 span{display:block}
+.bar{display:flex;align-items:center;gap:12px;margin:0 auto;max-width:1240px;min-height:44px;padding:10px 16px 0;color:var(--on-page)}#msg{flex:1;margin:0;font-size:14px;font-weight:600}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+#edit{display:grid;place-items:center;min-width:44px;height:44px;padding:0 10px;border-radius:22px;background:none;color:var(--on-page);font-size:15px;font-weight:800}#edit svg{width:26px;height:26px}#edit span,.editing #edit svg,.stills #edit svg{display:none}.editing #edit span,.stills #edit span{display:block}.editing #edit,.stills #edit{background:var(--accent);color:var(--ink);padding:0 18px}
+main{max-width:1240px;margin:auto;padding:12px 12px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,165px),1fr));gap:12px;align-items:start}
+@media(min-width:700px){main{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}}
+/* Each button is a comic panel */
+.c{background:#fff;color:var(--ink);border:3px solid var(--ink);padding:4px;box-shadow:3px 4px 0 var(--ink);transition:transform .15s}
+.b{display:block;width:100%;padding:0;background:none;text-align:left}
+.a{position:relative;display:block;overflow:hidden;aspect-ratio:3/2;background:var(--panel)}
+.a img{display:block;width:100%;height:100%;object-fit:cover}
+.b:active{transform:translate(2px,2px)}
+.on{background:var(--accent)}
+.n{position:absolute;top:0;right:0;background:var(--main);color:#fff;border:solid var(--ink);border-width:0 0 3px 3px;padding:1px 7px;font-size:14px;font-weight:800}
+/* While a sound plays, its picture opens up over the page. Taps outside it still reach the other buttons */
+#dim{position:fixed;inset:0;z-index:2;background:#000b;opacity:0;pointer-events:none;transition:opacity .25s}
+.playing #dim{opacity:1}
+#big{position:fixed;inset:0;z-index:3;margin:auto;height:fit-content;width:min(94vw,820px,calc((100dvh - 310px)*1.5));background:#fff;color:var(--ink);border:3px solid var(--ink);padding:5px;box-shadow:4px 6px 0 var(--ink);transform-origin:0 0;visibility:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#big.open{visibility:visible}
+#big .w{padding:10px 8px 12px;font-size:16px;line-height:1.3}
+#big b,#big em,#big i{display:block;font-style:normal}#big b{font-size:20px;line-height:1.15;font-weight:800;margin-bottom:6px}
+#big em{font-weight:800;color:var(--dark-accent)}#big i{font-weight:500}
+@media(min-width:700px){header{min-height:270px}header>img{object-position:50% 45%}#big .w{font-size:18px}#big b{font-size:24px}}
+.p{position:absolute;left:0;bottom:0;height:5px;width:0;background:var(--main)}
+.q{display:none;padding:6px 4px 2px;font-size:14px;line-height:1.2;font-weight:800}
+.photo .q,.editing .q{display:block}
+.f{display:none;align-items:center;justify-content:space-between;margin-top:4px;background:var(--ink);color:#fff;font-size:13px;font-variant-numeric:tabular-nums}
+.editing .f{display:flex}.f button{background:none;min-width:46px;min-height:46px;font-size:24px}
+:focus-visible{outline:4px solid #fff;outline-offset:2px}
+/* Above the picture, never on it: the words are often in that corner */
+#stop{position:absolute;z-index:1;top:-64px;right:0;width:52px;height:52px;padding:0;border-radius:50%;background:var(--main);color:#fff;box-shadow:0 0 0 3px var(--ink)}
+/* The ring runs down while the picture is open. When it is empty, the picture closes */
+#stop svg{display:block;width:100%;height:100%;fill:none;stroke:#fff;stroke-width:4;stroke-linecap:round}#stop circle{stroke-linecap:butt;stroke-dasharray:100;transform:rotate(-90deg);transform-origin:center}#stop circle:first-child{opacity:.3}
+.held #stop circle{display:none}
+/* Under the picture, where the eyes already are */
+#nav{display:flex;gap:8px;padding:0 6px 6px;cursor:default}
+#nav button{flex:1;display:flex;align-items:center;justify-content:center;min-width:0;height:52px;padding:0 6px;border-radius:26px;background:var(--accent);color:var(--ink);border:3px solid var(--ink)}#nav svg{width:26px;height:26px}
+/* A phone on its side: picture on the left, words and buttons on the right */
+@media(max-height:480px) and (min-width:560px){#big{display:grid;grid-template:1fr auto/1fr 190px;width:min(92vw,calc((100dvh - 50px)*1.5 + 200px))}#big .a{grid-row:span 2}#stop{top:-10px;right:-10px}#big .w{padding-top:44px;overflow:hidden}#nav{flex-direction:column}#nav button{flex:none;height:46px}}
+#tip{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--ink);border:3px solid var(--ink);transition:opacity .3s,visibility 0s}
+#tip svg{width:28px;height:28px}
+#own{position:fixed;left:calc(16px + env(safe-area-inset-left));bottom:calc(16px + env(safe-area-inset-bottom));min-height:52px;padding:0 18px;border-radius:26px;background:var(--accent);color:var(--ink);border:3px solid var(--ink);font-weight:800;transition:opacity .3s,visibility 0s}
+#how{width:min(440px,100vw);max-width:none;max-height:88dvh;overflow:auto;overscroll-behavior:contain;padding:24px 20px 20px;background:#fff;color:var(--ink);border:4px solid var(--ink);border-radius:18px;color-scheme:light}
+#how::backdrop{background:#000a}
+#how h2{outline:0;margin:0 52px 0 0;font-size:26px;line-height:1.1}#how p{margin:10px 0 16px;font-size:16px;font-weight:500;line-height:1.4}
+#copy,.go a{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;padding:0 10px;border:3px solid var(--ink);border-radius:10px;font-weight:800;font-size:16px;color:var(--ink);background:#fff;text-decoration:none;text-align:center}
+#copy{background:var(--main);color:#fff;font-size:18px;min-height:58px}
+#how .go{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 12px}
+#how #did{margin:0 0 12px;font-size:14px}
+#shut{position:absolute;top:12px;right:12px;width:44px;height:44px;border-radius:50%;background:#0001;font-size:26px;line-height:1;font-weight:600}
+#how summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+#ask{max-height:34dvh;overflow:auto;padding:12px;border-radius:8px;background:#f2f0ea;font-size:14px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#how .more{margin:0;font-size:15px;font-weight:700}#how .more a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-underline-offset:3px}
+#how :focus-visible{outline-color:var(--ink)}
+/* On phones the panel is a sheet at the bottom */
+@media(max-width:600px){#how{margin:auto 0 0;border-width:4px 0 0;border-radius:20px 20px 0 0;padding-bottom:calc(14px + env(safe-area-inset-bottom))}}
+#made,#counted{margin:0 16px;text-align:center;font-size:13px}#made{margin-top:26px;font-size:14px}#made b{text-decoration:underline;text-underline-offset:3px}#made a{display:inline-block;padding:10px;color:var(--on-page);text-decoration:none}#counted a{display:inline-flex;align-items:center;min-height:44px;color:var(--on-page);opacity:.8;text-underline-offset:3px}
+.playing #own,.editing #own,.playing #tip,.editing #tip{opacity:0;visibility:hidden}
+@media(prefers-reduced-motion:reduce){#dim,.c{transition:none!important}}
+/*{{THEME}}*/
+</style></head><body>
+<div id="sky" aria-hidden="true"></div>
+<!--{{BACKDROP}}-->
+<header><!--{{HEADER}}-->
+<div class="h"><h1>{{H1}}</h1></div></header>
+<div class="bar"><p id="msg" role="status">Loading sounds…</p><button id="edit" {{EDIT}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="m4 18 4.5-4.5 3 3"/><path d="M19.2 3.3a1.9 1.9 0 0 1 2.7 2.7L15 13l-3.5.8.8-3.500z"/></svg><span>Done</span></button></div>
+<main id="m"></main><!--{{MADE}}--><!--{{COUNT}}--><!--{{OWN}}--><!--{{TIP}}--><div id="dim"></div><div id="big"><button id="stop" aria-label="Close"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="22" pathLength="100"/><circle cx="26" cy="26" r="22" pathLength="100"/><path d="m19 19 14 14M33 19 19 33"/></svg></button><span class="a" aria-hidden="true"><img alt=""><span class="p"></span></span><div class="w" aria-hidden="true"><b></b><em></em><i></i></div><div id="nav"><button id="again" aria-label="Replay" title="Replay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.400-5.500"/><path d="M4 3.500v4.200h4.200"/></svg></button><button id="any" aria-label="Random" title="Random"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.500c5 0 5.500 10 11 10H21M3 17h3.500c1.800 0 3-1.300 4-3M13.500 10c1-1.700 2.200-3 4-3H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/></svg></button><button id="next" aria-label="Next" title="Next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div></div>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>
+const $=s=>document.querySelector(s),a=new Audio(),urls={};let on=null;
+const big=$('#big'),bar=big.querySelector('.p'),calm=matchMedia('(prefers-reduced-motion:reduce)');let ring,move,gone;const OPEN=12; // seconds a picture stays open, or longer if the line is longer
+// The big picture grows out of its button and shrinks back into it
+const from=c=>{const r=c.querySelector('.a').getBoundingClientRect(),b=big.querySelector('.a').getBoundingClientRect(),o=big.getBoundingClientRect(),k=r.width/b.width;
+ return{transform:`translate(${r.left-o.left-(b.left-o.left)*k}px,${r.top-o.top-(b.top-o.top)*k}px) scale(${k})`,opacity:.3}};
+const slide=(c,out)=>{clearTimeout(gone);if(move)move.cancel();const k=[calm.matches?{opacity:0}:from(c),{transform:'none',opacity:1}];
+ move=big.animate(out?k.reverse():k,{duration:out?200:260,easing:'cubic-bezier(.2,.8,.2,1)',fill:out?'forwards':'none'});if(out)gone=setTimeout(()=>big.classList.remove('open'),200)};
+const stop=()=>{if(ring)ring.cancel();ring=null;a.pause();document.body.classList.remove('playing','held');if(on){on.classList.remove('on');slide(on,true);on=null}};
+const count=()=>{if(ring)ring.cancel();const n=Math.max(OPEN,(isFinite(a.duration)?a.duration:0)+1);
+ ring=$('#stop circle:last-of-type').animate([{strokeDashoffset:0},{strokeDashoffset:100}],{duration:n*1000,fill:'forwards'});ring.onfinish=()=>{if(a.ended)stop()}};
+a.onended=()=>{bar.style.width='100%';if(ring&&ring.playState==='finished')stop()};$('#stop').onclick=stop;
+$('#next').onclick=()=>on&&on.next();
+$('#again').onclick=()=>{if(!on)return;a.currentTime=0;a.play().then(()=>{if(on&&!document.body.classList.contains('held'))count()}).catch(()=>{})};
+// Random plays every line once before any comes round again
+let deck=[];$('#any').onclick=()=>{const now=on&&on.now();if(!deck.length)deck=[...document.querySelectorAll('.c')].flatMap(c=>c.lines.map((_,k)=>[c,k])).map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+ const at=deck.findIndex(([c,k])=>c!==on||k!==now),[c,k]=deck.splice(Math.max(at,0),1)[0];c.at(k)};// Tapping the open picture keeps it open until it is closed
+big.onclick=e=>{if(on&&!e.target.closest('#stop,#nav')){document.body.classList.add('held');if(ring)ring.cancel();ring=null}};
+document.addEventListener('click',e=>{if(on&&!e.target.closest('.c,#big'))stop()});document.addEventListener('keydown',e=>{if(e.key==='Escape')stop()});
+(function tick(){if(on&&a.duration)bar.style.width=100*a.currentTime/a.duration+'%';requestAnimationFrame(tick)})();
+const el=(t,cls,x)=>{const e=document.createElement(t);if(cls)e.className=cls;if(x)e.textContent=x;return e};
+// The comic panel was drawn from one frame; if another frame is picked, show the photo until it is redrawn
+const src=(it,k)=>(it.photo&&document.body.classList.contains('stills')?it.photo:it.art)||(it.comic&&k===it.comicFrame&&!document.body.classList.contains('editing')?it.comic:it.reframe&&k===it.comicFrame&&!document.body.classList.contains('editing')?`reframes/${it.id}.jpg`:`frames/${it.id}_${k}.jpg`);const cards=[];
+// "Make my own": every way out also copies the instructions, in case the other site ignores the link's text
+if($('#own')){const h=$('#how'),t=$('#ask'),did=$('#did'),pick=()=>{h.querySelector('details').open=true;getSelection().selectAllChildren(t)},
+ copy=async()=>{try{await navigator.clipboard.writeText(t.textContent);return true}catch{pick();try{return document.execCommand('copy')}catch{return false}}};
+ $('#own').onclick=()=>h.showModal();$('#shut').onclick=()=>h.close();h.onclick=e=>{if(e.target===h)h.close()};
+ $('#copy').onclick=async()=>{const ok=await copy();$('#copy').textContent=ok?'Copied ✓':'Copy instructions';did.textContent=ok?'Now paste it into your AI tool.':'Could not copy. The text below is selected, so copy it yourself.';if(ok)setTimeout(()=>$('#copy').textContent='Copy instructions',2500)};
+ h.querySelectorAll('[data-copy]').forEach(a=>a.onclick=()=>{copy().then(ok=>{did.textContent=ok?'Also copied. If the box there is empty, paste it in.':'If the box there is empty, copy the text below and paste it in.'})})}
+const clock=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h+':'+String(m).padStart(2,'0')+':'+(s%60).toFixed(1).padStart(4,'0')};
+// On your own computer this button changes the pictures. On a shared page it swaps the drawings for the movie's own stills
+const one=!!$('#data').textContent.trim(),swap=$('#edit'),idle=one?'See the original pictures':'Change pictures',busy=one?'Back to the drawings':'Done';
+swap.ariaLabel=swap.title=idle;swap.querySelector('span').textContent=one?'Drawings':'Done';
+swap.onclick=()=>{stop();const e=document.body.classList.toggle(one?'stills':'editing');swap.ariaLabel=swap.title=e?busy:idle;
+ $('#msg').textContent=!e?'Tap a picture to play it.':one?'These are the original pictures. Tap one to play it.':'Arrows move through the movie frames. A new choice shows the photo until its comic is redrawn.';cards.forEach(f=>f())};
+function card(b){
+ const c=el('div','c'),p=el('button','b'),img=el('img'),art=el('span','a'),t=el('span','q'),
+  f=el('div','f'),prev=el('button','','‹'),tm=el('span'),next=el('button','','›'),N=b.items.length;
+ let i=0,fresh=true; img.alt='';let tries=0;img.onerror=()=>{if(tries++<4){const u=img.src.replace(/[?&]r=\d+/,'');setTimeout(()=>img.src=u+(u.includes('?')?'&':'?')+'r='+tries,600*tries)}};
+ prev.ariaLabel='Earlier picture';next.ariaLabel='Later picture';
+ const show=()=>{const it=b.items[i],k=it.pick;const u=src(it,k);tries=0;img.src=u;img.style.objectPosition=it.focus||'';c.classList.toggle('photo',!(it.drawn&&u!==it.photo||u.startsWith('comics/')&&!it.plain));p.ariaLabel=it.phrase+', '+it.character;t.textContent=it.phrase;
+  tm.textContent=it.frames?clock(it.frames[k]):'';prev.disabled=k<=0;next.disabled=!it.frames||k>=it.frames.length-1;prev.style.opacity=k<=0?.3:1;next.style.opacity=next.disabled?.3:1;
+  if(N>1)n.textContent=fresh?'×'+N:(i+1)+'/'+N;
+  if(fresh&&b.title)p.ariaLabel=b.title+', '+N+' phrases'};cards.push(show);
+ const n=N>1&&el('span','n');
+ art.append(img);if(n)art.append(n);p.append(art,t);f.append(prev,tm,next);c.append(p,f);
+ // Next goes through a button's other lines first, then on to the next button. After the last one it starts again
+ c.next=()=>{if(i<N-1)return play(true);const d=c.nextElementSibling||c.parentNode.firstElementChild;d.at(0)};
+ c.at=k=>{i=k;fresh=true;play(true)};c.now=()=>i;c.lines=b.items;
+ const play=swap=>{stop();if(!fresh)i=(i+1)%N;fresh=false;show();const it=b.items[i];if(swap)c.scrollIntoView({block:'nearest'});
+  if(N>1){const nx=b.items[(i+1)%N];new Image().src=src(nx,nx.pick)}
+  on=c;bar.style.width=0;c.classList.add('on');
+  const[q,w,d]=big.querySelectorAll('b,em,i'),g=big.querySelector('img');g.src=img.src;g.style.objectPosition=img.style.objectPosition;q.hidden=!c.classList.contains('photo');q.textContent=it.phrase;w.textContent=it.character;d.textContent=it.description[0].toUpperCase()+it.description.slice(1);
+  big.classList.add('open');if(swap){clearTimeout(gone);move.cancel();move=big.animate({opacity:[.4,1]},180)}else slide(c);document.body.classList.add('playing');a.src=urls[it.id]||it.file;
+  a.play().then(()=>{if(on===c&&!document.body.classList.contains('held'))count()}).catch(e=>{if(e.name!=='AbortError'){stop();$('#msg').textContent='Could not play that one. Tap it again.'}})};
+ p.onclick=()=>play();
+ const step=async v=>{const it=b.items[i],k=(it.pick)+v;it.pick=k;show();
+  try{const r=await fetch('pick',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:it.id,pick:k})});if(!r.ok)throw 0;$('#msg').textContent='Picture saved.'}
+  catch{$('#msg').textContent='Could not save that picture. Try again.'}};
+ prev.onclick=()=>step(-1);next.onclick=()=>step(1);show();
+ return c}
+(async()=>{try{
+ const get=async u=>{const r=await fetch(u);if(!r.ok)throw 0;return r.json()};
+ const packed=$('#data').textContent.trim(),bs=packed?JSON.parse(packed):await get('data.json');
+ bs.forEach(b=>$('#m').append(card(b)));$('#msg').textContent='Tap a picture to play it.';
+ // Preload as blobs: instant taps, and iOS needs no byte-range support from the server
+ const s=bs.flatMap(b=>b.items);await Promise.all([1,2,3,4].map(async()=>{let c;while(c=s.shift()){try{const r=await fetch(c.file);if(r.ok)urls[c.id]=URL.createObjectURL(await r.blob())}catch{}}}));
+}catch(e){$('#msg').textContent='Could not load the sounds. Check the connection and reload.'}})();
+</script></body></html>

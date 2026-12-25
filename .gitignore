@@ -1,0 +1,8 @@
+# Boards hold movie audio, stills and drawings: keep them off any remote
+boards/
+.DS_Store
+__pycache__/
+.claude/
+.venv/
+.env*
+*.tmp

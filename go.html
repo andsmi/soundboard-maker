@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Open a soundboard</title>
+<style>:root{color-scheme:light dark}body{font:18px/1.5 system-ui,sans-serif;max-width:560px;margin:15vh auto;padding:0 20px}a{overflow-wrap:anywhere}</style></head><body>
+<h1>Open this soundboard?</h1><p id="p">There is no board address in this link.</p>
+<script>
+// The public stats page links here as go.html#/website/path. It shows the address and waits for a click, because anyone can send a made-up address to a public counter
+const m=/^#\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)(\/[^\s]*)?$/i.exec(location.hash);
+if(m){const a=document.createElement('a'),p=document.getElementById('p');a.href='https://'+m[1]+(m[2]||'/');a.rel='noopener noreferrer';a.textContent=a.href;
+ p.textContent='Someone else may have made it, so check the address first: ';p.append(document.createElement('br'),a)}
+</script></body></html>
