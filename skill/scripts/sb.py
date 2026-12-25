@@ -815,6 +815,11 @@ def cmd_serve(a):
     class H(SimpleHTTPRequestHandler):
         def __init__(self, *x, **k): super().__init__(*x, directory=str(d), **k)
         def log_message(self, *x): pass
+        def parse_request(self):  # a hostile site can point its own name at 127.0.0.1 and read the board, so only answer to known names
+            if not super().parse_request(): return False
+            h = re.sub(r":\d+$", "", self.headers.get("Host") or "").lower()
+            if h in ("127.0.0.1", "localhost", *(x.lower() for x in a.host)) or h.endswith(".ts.net"): return True
+            self.send_error(403, "Unknown host name. If this is your own tunnel, restart serve with --host NAME"); return False
         def end_headers(self): self.send_header("Cache-Control", "no-cache"); super().end_headers()
         def out(self, body, t): self.send_response(200); self.send_header("Content-Type", t); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
         def drawing(self, f):  # drawings are about 3 MB each, so send a small copy. Originals stay on disk
@@ -954,7 +959,7 @@ def main():
     c("reframe", cmd_reframe, slug, A("clips", nargs="*", help="id=left,top,right,bottom, each 0 to 1; just the id with --use or --undo"), A("--use", action="store_true", help="the user approved these"), A("--undo", action="store_true"), A("--all", action="store_true"))
     c("comics", cmd_comics, slug, ids, A("--dry-run", action="store_true"), A("--redo", action="store_true"), A("--note", default="", help="extra direction for this drawing"), A("--jobs", type=int, default=6), A("--engine", choices=["codex", "agy", "openrouter"]), A("--paid", action="store_true", help="the user agreed to per-picture charges"))
     c("looks", cmd_looks, slug, A("clip", help="the clip to draw in every look"), A("--use", help="choose this look for the whole board"), A("--dry-run", action="store_true"), A("--engine", choices=["codex", "agy", "openrouter"]), A("--paid", action="store_true"))
-    c("serve", cmd_serve, slug, A("--port", type=int, default=6540)); c("pack", cmd_pack, slug); c("who", cmd_who, slug, A("--answers", help="a file with the text the user pasted back, or -")); c("done", cmd_done, slug); c("publish", cmd_publish, slug, A("--yes", action="store_true"))
+    c("serve", cmd_serve, slug, A("--port", type=int, default=6540), A("--host", action="append", default=[], help="a tunnel's host name to answer to (localhost and Tailscale names already work)")); c("pack", cmd_pack, slug); c("who", cmd_who, slug, A("--answers", help="a file with the text the user pasted back, or -")); c("done", cmd_done, slug); c("publish", cmd_publish, slug, A("--yes", action="store_true"))
     a = p.parse_args(); a.f(a)
 
 
