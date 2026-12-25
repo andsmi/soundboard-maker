@@ -10,7 +10,7 @@ movie    find | init | getsubs | subs
 clips    frames | reframe | cut | looks | comics
 page     serve | pack | publish
 """
-import argparse, base64, html, io, json, os, re, shlex, shutil, subprocess, sys, tempfile, threading, time, secrets
+import argparse, base64, html, io, json, math, os, re, shlex, shutil, subprocess, sys, tempfile, threading, time, secrets
 import urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -25,6 +25,20 @@ N = 9  # candidate pictures per clip
 
 def die(m): sys.exit("ERROR " + m)
 def words(s): return re.sub(r"[^a-z0-9]+", " ", s.lower().replace("'", "")).split()
+
+
+def machine():
+    """-> (processors, GB of memory) really ours to use: a cloud box may be held to less than the host has."""
+    def read(f):
+        try: return Path("/sys/fs/cgroup", f).read_text().split()
+        except OSError: return []
+    cpus = [os.cpu_count() or 1] + ([len(os.sched_getaffinity(0))] if hasattr(os, "sched_getaffinity") else [])
+    q = read("cpu.max") or read("cpu/cpu.cfs_quota_us") + read("cpu/cpu.cfs_period_us")  # cgroup v2, else v1
+    if len(q) == 2 and q[0].isdigit() and q[1].isdigit() and int(q[0]) and int(q[1]): cpus.append(int(q[0]) / int(q[1]))  # "max" or -1: no limit
+    mem = [int(x[0]) for x in (read("memory.max"), read("memory/memory.limit_in_bytes")) if x and x[0].isdigit()]
+    try: mem.append(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"))
+    except (AttributeError, ValueError, OSError): pass
+    return float(min(cpus)), min(mem, default=8 * 2**30) / 2**30
 
 
 # ---------- saved setup ----------
@@ -397,26 +411,71 @@ def cmd_reframe(a):
 
 def cmd_cut(a):
     b = load(a.slug); d = b["_dir"]; how = lambda i: i.get("denoise") or b.get("denoise", "soft"); begin = lambda i: t if i["start"] < (t := i.get("sound_from", 0)) < i["end"] else i["start"]  # after any noise before the first word
-    key = lambda i: [begin(i), i["end"], how(i)]
-    todo = [i for i in chosen(b, a.ids) if i.get("cut_for") != key(i) or not (d / f"clips/{i['id']}.mp3").exists()]
-    jobs = []
-    if bad := {how(i) for i in todo} - {"soft", "demucs", "deep", "none"}: die("denoise must be soft, demucs, deep or none, not " + ", ".join(map(str, bad)))
+    key = lambda i: [begin(i), i["end"], how(i)]; raw = lambda i: [begin(i), i["end"], "none"]
+    mode_of = (lambda i: "none") if a.quick else how
+    done = lambda i: i.get("cut_for") == key(i) or a.quick and i.get("cut_for") == raw(i)  # --quick never replaces a cleaned clip
+    wanted = lambda i: a.quick or a.ids or not i.get("drop")  # no point cleaning what the user turned down
+    todo = [i for i in chosen(b, a.ids) if wanted(i) and (not done(i) or not (d / f"clips/{i['id']}.mp3").exists())]
+    if bad := {mode_of(i) for i in todo} - {"soft", "demucs", "deep", "none"}: die("denoise must be soft, demucs, deep or none, not " + ", ".join(map(str, bad)))
+    cpus, gb = machine(); n = max(1, min(3, int(cpus // 4), int(gb // 2.5)))  # jobs at once
+    threads = max(1, min(4 if n > 1 else 8, math.ceil(cpus / n))); jobs = []
     for mode in ("soft", "demucs", "deep", "none"):
-        g = [i for i in todo if how(i) == mode]; n = min(3 if mode != "none" else 1, len(g))
-        jobs += [(mode, g[k::n]) for k in range(n)]
+        g = [i for i in todo if mode_of(i) == mode]; k = min(n if mode != "none" else 1, len(g))
+        jobs += [(mode, g[x::k]) for x in range(k)]
+    script = str(HERE / "clean_voice.py"); nosrc = []; failed = []
+    # "none" needs no speech models, so it skips their big download
+    tool = lambda m: ["uv", "run", *PLAIN, "python", script] if m == "none" else ["uv", "run", *nosrc, *(DEEP if m != "demucs" else []), "--script", script]
+    if todo:
+        clean = any(m != "none" for m, _ in jobs)
+        print(f"{len(todo)} clip{'s' * (len(todo) > 1)} to cut, {min(n, len(jobs))} at a time" + (" (the first run also downloads the sound cleaner)" if clean else ""), flush=True)
+    for m in dict(jobs):  # install once, not three times at once
+        r = subprocess.run([*tool(m), "-h"], capture_output=True, text=True)
+        if r.returncode and m != "none" and not nosrc:  # some sandboxes block PyTorch's own site but allow PyPI
+            nosrc = ["--no-sources"]; r = subprocess.run([*tool(m), "-h"], capture_output=True, text=True)
+        if r.returncode: die("cannot install the sound cleaner: " + r.stderr[-600:])
+    lock = threading.Lock(); procs = []; stop = threading.Event(); count = 0; t0 = time.time()
+
+    def finished(i, line):
+        """Say so, and save it at once, so a stopped run carries on where it left off."""
+        nonlocal count
+        with lock:
+            count += 1; left = (time.time() - t0) / count * (len(todo) - count)
+            eta = f", about {max(1, round(left / 60))} min left" if count >= 3 and count < len(todo) else ""
+            print(f"[{count} of {len(todo)}{eta}] {line}", flush=True)
+            now = load(a.slug)  # fresh: the "who" page may have saved answers during the cut
+            for j in items(now):
+                if j["id"] == i["id"]: j["cut_for"] = raw(i) if a.quick else key(i); save(now)
+
     def run(j):
-        w = [x for i in j[1] for x in ("--window", f"{i['id']},{begin(i)},{i['end']}")]
-        return subprocess.run(["uv", "run", *(DEEP if j[0] in ("soft", "deep") else []), "--script", str(HERE / "clean_voice.py"), "-o", str(d / "clips"), "--denoise", j[0], "--movie", str(d / "work/dialogue.wav"), *w], capture_output=True, text=True)
-    for extra in {tuple(DEEP if m in ("soft", "deep") else []) for m, _ in jobs}: subprocess.run(["uv", "run", *extra, "--script", str(HERE / "clean_voice.py"), "-h"], capture_output=True)  # install once, not three times at once
-    with ThreadPoolExecutor(3) as p:
-        for (mode, g), r in zip(jobs, p.map(run, jobs)):
-            print(r.stdout.strip() if not r.returncode else "FAILED " + r.stderr[-600:])
-            if not r.returncode:
-                for i in g: i["cut_for"] = key(i)
-    save(b); print(f"{sum(i.get('cut_for') == key(i) for i in items(b))} of {len(items(b))} clips cut")
+        mode, g = j; left = {i["id"]: i for i in g}
+        w = [x for i in g for x in ("--window", f"{i['id']},{begin(i)},{i['end']}")]
+        with tempfile.TemporaryFile("w+", errors="replace") as err:  # a file, so a chatty child can never block on a full pipe
+            with lock:
+                if stop.is_set(): return
+                p = subprocess.Popen([*tool(mode), "-o", str(d / "clips"), "--denoise", mode, "--threads", str(threads), "--movie", str(d / "work/dialogue.wav"), *w], stdout=subprocess.PIPE, stderr=err, text=True, errors="replace")
+                procs.append(p)
+            for line in p.stdout:
+                if i := left.pop(line.split(" ", 1)[0], None): finished(i, line.rstrip())
+            if p.wait() and not stop.is_set():
+                err.seek(0); failed.append(mode)
+                with lock: print("FAILED " + err.read()[-600:], flush=True)
+
+    with ThreadPoolExecutor(n) as pool:
+        try: list(pool.map(run, jobs))
+        except KeyboardInterrupt:
+            with lock:
+                stop.set()
+                for p in procs: p.terminate()
+            die("stopped. The finished clips are saved: run the same command to carry on")
+    L = [i for i in items(load(a.slug)) if not i.get("drop") or i["id"] in a.ids or a.quick]
+    has = lambda i: (d / f"clips/{i['id']}.mp3").exists()
+    print(f"{sum(done(i) and has(i) for i in L)} of {len(L)} clips cut")
+    if a.quick: print(f"these are quick cuts, not all cleaned. For the clean versions run: cut {a.slug}")
+    if failed: sys.exit(1)
 
 
 DEEP = ["--with", "deepfilternet==0.5.6"]  # the noise cleaner, for soft and deep
+PLAIN = ["--no-project", "--python", "3.11", "--with", "numpy==1.26.4", "--with", "scipy==1.17.1", "--with", "pyloudnorm==0.2.0"]
 
 
 LOOK = "a 1990s American superhero comic book panel: bold black ink outlines, cross-hatching, saturated flat colours with halftone dots, slightly aged newsprint"
@@ -526,11 +585,25 @@ def kit(b, i, style, w, note=""):
     more, who = extra_frames(b, i, w); return pics + more, prompt(b, i, style, note, who)
 
 
+ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split()
+
+
+def by_position(text, names):
+    """Some image tools refuse file names in a prompt: call each picture by its place in the list instead."""
+    at = {n: (ORDINALS[k] if k < len(ORDINALS) else f"number {k + 1}") for k, n in enumerate(names)}
+    start = r"(^|[.!?]\s+|\n)"  # a capital there
+    if m := [at[n] for n in names if n.startswith("moment")]:  # "the moment*.jpg pictures"
+        text = text.replace("The moment*.jpg pictures are", f"The {' and '.join(m)} image{'s are' if len(m) > 1 else ' is'}")
+    for n in names:  # whole names only, so one name is never found inside another
+        text = re.sub(rf"(?<![\w-]){re.escape(n)}(?!\w)", f"the {at[n]} image", text)
+    return re.sub(start + "the (?=(?:" + "|".join(at.values()) + ") image)", lambda x: x[1] + "The ", text) if at else text
+
+
 def make_kits(b, jobs, note=""):
     """For an agent that draws with its own image tool: one folder per picture, with prompt.txt and the pictures to attach."""
     for name, bb, i, style in jobs:
         w = b["_dir"] / "kits" / name; shutil.rmtree(w, ignore_errors=True); w.mkdir(parents=True)
-        pics, text = kit(bb, i, style, w, note); write(w / "prompt.txt", text); print(f"{w}: prompt.txt + " + ", ".join(p.name for p in pics))
+        pics, text = kit(bb, i, style, w, note); write(w / "prompt.txt", by_position(text, [p.name for p in pics])); print(f"{w}: prompt.txt + " + ", ".join(f"{k} {p.name}" for k, p in enumerate(pics, 1)))
 
 
 def keep(b, i):
@@ -801,7 +874,8 @@ def pack(b, url=None):
     if not b["buttons"]: die("this board has no buttons yet")
     if any(i.get("drop") for i in items(b)): die("the user turned these down, so take them out of board.json first: " + ", ".join(i["id"] for i in items(b) if i.get("drop")))
     out = b["_dir"] / f"{b['_dir'].name}.html"; share_picture(b); write(out, page(b, True, url)); print(f"{out}  {out.stat().st_size / 1e6:.1f} MB, {len(b['buttons'])} buttons, {len(items(b))} sounds")
-    print(f"view counting: on, wherever this file is put on the web. It sends {'its full web address and' if open_count(b) else "the website's name, a random board number and"} \"{b['title'] + ' (' + count_summary(b) + ')' if open_count(b) else count_summary(b)}\" to the public page {STATS}. To turn it off: set-count no" if counted(b) else "view counting: off"); return out
+    sends = f'its full web address and "{b["title"]} ({count_summary(b)})"' if open_count(b) else f"the website's name, a random board number and \"{count_summary(b)}\""
+    print(f"view counting: on, wherever this file is put on the web. It sends {sends} to the public page {STATS}. To turn it off: set-count no" if counted(b) else "view counting: off"); return out
 
 
 def cmd_pack(a): pack(load(a.slug))
@@ -961,6 +1035,8 @@ def cmd_check(a):
         try: print(f"ok  {s['name']}: {len(list_source(s))} movies")
         except (Exception, SystemExit) as e: print(f"FAILED {s['name']}: {e}")
         if s.get("host") and on(s["host"], ["ffmpeg", "-version"]).returncode: print(f"MISSING ffmpeg on {s['host']} (needed there)")
+    cpus, gb = machine()
+    print(f"this machine: {round(cpus, 1):g} processors, {round(gb, 1):g} GB memory. " + ("Small: cleaning the sound will be slow, so use cut --quick first" if cpus < 4 else ""))
     print("can draw pictures:", ", ".join(engines()) or "nothing found, boards will use movie stills"); print("publish:", json.dumps(conf()["publish"]))
 
 
@@ -1001,7 +1077,7 @@ def main():
         save_conf(k)
     c("set-subs", setsubs, A("--key", help="where the free OpenSubtitles API key is: env:, keychain: or file:"), A("--plex", choices=["yes", "no"], help="may Plex add subtitles to films that lack them"))
     c("subs", cmd_subs, slug, A("text", nargs="*"), A("--at", nargs=2, type=float, metavar=("FROM", "TO")))
-    c("frames", cmd_frames, slug, ids); c("cut", cmd_cut, slug, ids)
+    c("frames", cmd_frames, slug, ids); c("cut", cmd_cut, slug, ids, A("--quick", action="store_true", help='no cleaning: ready in seconds, for the "Who said it?" page. Run cut again later for the cleaned sound'))
     c("reframe", cmd_reframe, slug, A("clips", nargs="*", help="id=left,top,right,bottom, each 0 to 1; just the id with --use or --undo"), A("--use", action="store_true", help="the user approved these"), A("--undo", action="store_true"), A("--all", action="store_true"))
     c("comics", cmd_comics, slug, ids, A("--dry-run", action="store_true"), A("--kit", action="store_true", help="draw nothing: write a folder per picture (prompt.txt and the pictures to attach) for an agent with its own image tool"), A("--take", nargs="+", metavar="NAME=FILE", help="save pictures that were drawn elsewhere"), A("--redo", action="store_true"), A("--note", default="", help="extra direction for this drawing"), A("--jobs", type=int, default=6), A("--engine", choices=["codex", "agy", "openrouter"]), A("--paid", action="store_true", help="the user agreed to per-picture charges"))
     c("looks", cmd_looks, slug, A("clip", help="the clip to draw in every look"), A("--kit", action="store_true", help="draw nothing: write a folder per picture (prompt.txt and the pictures to attach) for an agent with its own image tool"), A("--take", nargs="+", metavar="NAME=FILE", help="save pictures that were drawn elsewhere"), A("--use", help="choose this look for the whole board"), A("--dry-run", action="store_true"), A("--engine", choices=["codex", "agy", "openrouter"]), A("--paid", action="store_true"))

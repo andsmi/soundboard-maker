@@ -5,11 +5,24 @@
 #   "numpy==1.26.4",
 #   "scipy==1.17.1",
 #   "pyloudnorm==0.2.0",
-#   "torch==2.2.2",
-#   "torchaudio==2.2.2",
+#   "torch==2.6.0; sys_platform == 'linux'",
+#   "torch==2.2.2; sys_platform != 'linux'",
+#   "torchaudio==2.6.0; sys_platform == 'linux'",
+#   "torchaudio==2.2.2; sys_platform != 'linux'",
 #   "demucs==4.0.1",
 #   "setuptools<81",
 # ]
+#
+# # Linux: PyPI's torch wheels drag in about 2.7 GB of unused graphics-card files, so use the CPU-only ones.
+# # 2.6 was 4x faster than 2.2 on a small ARM box. Macs stay on 2.2: it is the last one for Intel Macs
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+#
+# [tool.uv.sources]
+# torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+# torchaudio = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 # ///
 """clean_voice.py - one repeatable recipe for short dialogue clips (soundboard).
 
@@ -100,7 +113,8 @@ def demucs(x, model, threads):
     from demucs.pretrained import get_model
     from demucs.apply import apply_model
     if _dm is None:
-        _dm = get_model(model).eval()
+        # htdemucs_ft is 4 models, one per stem with identity weights: load only the vocals one (same output, 4x faster)
+        _dm = get_model("04573f0d" if model == "htdemucs_ft" else model).eval()
     w = torch.from_numpy(resample_poly(x.astype(np.float64), 147, 160).astype(np.float32))
     w = torch.stack([w, w]); mu, sd = w.mean(), w.std() + 1e-8
     with torch.no_grad():
@@ -122,7 +136,8 @@ def deep(x, limit=None):
     if _df is None: _df = init_df(log_level="ERROR")
     y = x.astype(np.float32) if limit else np.frombuffer(sh(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-af", "adeclick=w=55:o=75:t=2",
                           "-f", "f32le", "-"], x.astype(np.float32).tobytes()), np.float32).copy()
-    y = enhance(_df[0], _df[1], torch.from_numpy(y)[None], atten_lim_db=limit)[0].numpy()
+    with torch.backends.mkldnn.flags(enabled=False):  # same sound; with it, a small ARM Linux box took 20 s a clip here instead of 0.2
+        y = enhance(_df[0], _df[1], torch.from_numpy(y)[None], atten_lim_db=limit)[0].numpy()
     return np.pad(y, (0, max(0, len(x) - len(y))))[:len(x)]
 
 
@@ -231,8 +246,10 @@ def main():
         sys.exit("--window/--wins need --movie")
     rep = []
     for i, s, e in wins:
-        s0 = max(0, s - a.ctx)
-        x = decode(a.movie, s0, e - s + (s - s0) + a.ctx, a.channel)
+        # demucs works in 7.8 s pieces and its random shift adds up to 0.5 s: trim the context so clips up to 4.2 s need one piece, not two
+        ctx = min(a.ctx, max(1.5, (7.2 - (e - s)) / 2)) if a.denoise != "none" else a.ctx
+        s0 = max(0, s - ctx)
+        x = decode(a.movie, s0, e - s + (s - s0) + ctx, a.channel)
         rep.append(one(i, x, a, int(round((s - s0) * SR)), int(round((e - s) * SR))))
     for f in a.inputs:
         rep.append(one(os.path.splitext(os.path.basename(f))[0], decode(f, channel=a.channel), a))

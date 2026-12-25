@@ -29,7 +29,7 @@ These steps suit any agent. Adapt them to the tools you have:
 
 Run `sb config`. If it already lists sources, do not ask again: say in one line what you will use and go on. No publish place is fine, it means boards stay on this computer. For one home video, skip all of this and go to step 2.
 
-If `ffmpeg` or `uv` is missing, ask before installing it (`brew install ffmpeg uv` on a Mac). The first cut and the first transcription download speech and sound-cleaning models, which can be several hundred MB or more, so tell the user the first run is slow.
+If `ffmpeg` or `uv` is missing, ask before installing it (`brew install ffmpeg uv` on a Mac). Ask for everything in one go, and include the downloads: about 500 MB to write down the speech, and the sound cleaner, which takes up to about 1.5 GB of disk on Linux and less on a Mac. Both happen once.
 
 **Where are your movies?** Several sources are fine.
 - Folder: `sb add-folder NAME /path [--host ssh-name]`. Use a full path with `--host`, not `~`. With `--host`, the work of reading the film happens on that machine, which needs ffmpeg.
@@ -41,6 +41,25 @@ If `ffmpeg` or `uv` is missing, ask before installing it (`brew install ffmpeg u
 **Where should working files live?** `sb set-boards PATH`, outside any repo that gets pushed or deployed: boards contain movie audio and stills.
 
 Finish with `sb check`, which tests every source and shows which image tools work.
+
+## Before you start: show the whole plan
+
+Run `sb check` first; it shows what is missing and how big this machine is. Then send the user one short message with every step in order, who does it and roughly how long, and mark the steps that need them. Nobody should find out halfway that there is another step for them. For a 5 minute home video with 15 clips, on an ordinary computer (fill in your own times):
+
+| Step | Who | Time |
+|---|---|---|
+| Set up and write down the speech | agent | 2 to 5 min, longer the first time |
+| **Choose the lines** | **user** | 5 min |
+| Cut the sounds, first version | agent | under a minute |
+| **Say who is speaking, fix the words, pick a style** | **user** | 5 to 10 min |
+| Clean the sounds, while the user does that | agent | 1 to 5 min, see step 4 |
+| **Approve two or three test drawings** | **user** | 2 min |
+| Draw the rest | agent | about a minute per picture, several at once if the tool can |
+| Design and pack the page, hand it over | agent | 5 to 10 min |
+
+- **Never go quiet.** During anything over two minutes, say what is running and how far it is ("6 of 15 cut, about 3 minutes left"). `sb cut` prints exactly that. If a step runs well past your estimate, say so with the new one before they ask.
+- **Do not make them wait for things that can overlap.** Clean sounds and draw in the background while they answer questions.
+- At every point where you need them, say so plainly: "I need you for this one."
 
 ## 2. Pick the film
 
@@ -103,7 +122,13 @@ Run `stt align SLUG` to tighten start and end to the words. For each `BY HAND` l
 
 ## 4. Sound
 
-`stt starts SLUG` first: it finds grunts, breaths and other people's last words in front of each phrase and leaves them out of the sound (`sound_from` in `board.json`; the pictures keep their times). Run it again if you change a start or a phrase. It leaves phrases that repeat their first words alone; if one of those opens with a stray sound, set `sound_from` (seconds into the video) by hand. Then `sb cut SLUG`, and `stt check SLUG`. The recipe isolates voices, takes room noise down by up to 12 dB, lowers the background between words and evens out the volume. Compression is off on purpose: it raised the background about 5 dB when measured.
+`stt starts SLUG` first: it finds grunts, breaths and other people's last words in front of each phrase and leaves them out of the sound (`sound_from` in `board.json`; the pictures keep their times). Run it again if you change a start or a phrase. It leaves phrases that repeat their first words alone; if one of those opens with a stray sound, set `sound_from` (seconds into the video) by hand. Then `sb cut SLUG`, and `stt check SLUG`.
+
+**Home videos: quick cut first.** `sb cut SLUG --quick` skips the cleaning and takes seconds, which is all the "Who said it?" page needs (step 5). Tell the user these are rough and the final ones will be cleaner. Then run the plain `sb cut SLUG` in the background while they answer: it saves each clip as it finishes, so if it is stopped, run it again and it carries on. When the answers are in, run `stt starts` for any phrase they corrected, `sb cut SLUG` once more (it only redoes what changed and skips clips they dropped), then `stt check SLUG`.
+
+**How long cleaning takes.** 14 short clips took about half a minute on a fast Mac and about 3 minutes on a small cloud machine (1.5 processors, 6 GB), plus the download the first time. If it is far slower than that, tell the user, and offer to finish the board with the quick sounds (`"denoise": "none"` at the top of `board.json`) and clean them later.
+
+The recipe isolates voices, takes room noise down by up to 12 dB, lowers the background between words and evens out the volume. Compression is off on purpose: it raised the background about 5 dB when measured.
 
 **Old or noisy sound.** For films from before about 1970, tape transfers, or any clip the report shows with a gain over about +15 dB, set `"denoise": "deep"` at the top of `board.json` before cutting. It also removes hiss and crackle, but can blur or eat words: set `"denoise": "soft"` (the usual recipe) on a clip that reads back worse. For a home video, stay with the usual recipe: in a test on a noisy 1999 Christmas, `deep` garbled most of the lines. If a clip still sounds hollow, `"demucs"` leaves out the noise step.
 
@@ -125,9 +150,9 @@ For each `LOW` clip, compare with the phrase. Shouted, sung or mumbled lines oft
 
 Offer to draw one scene in all three so they can choose by eye: `sb looks SLUG clip-id` makes three pictures and a side-by-side sheet. Then `sb looks SLUG clip-id --use "Magazine cover"` applies the choice. If they already named a style, use it and skip the question.
 
-**Who said it? (home videos).** You cannot know who is speaking, so ask. After `sb cut`, while `sb serve` runs, send the user the board's address with `who` on the end. They play each clip, tap the speaker in the frame or choose "Voice is offscreen", give a name, fix the words, and untick the ones they do not want. Answers save straight into `board.json` as `who`, `character`, `phrase` and `drop`.
+**Who said it? (home videos).** You cannot know who is speaking, so ask. After `sb cut SLUG --quick`, while `sb serve` runs, send the user the board's address with `who` on the end. They play each clip, tap the speaker in the frame or choose "Voice is offscreen", give a name, fix the words, and untick the ones they do not want. Answers save straight into `board.json` as `who`, `character`, `phrase` and `drop`.
 
-If they cannot open your server, run `sb frames SLUG`, then `sb who SLUG`. It makes one file with every picture and sound inside. Send it, and ask them to open it in a web browser (a phone's file preview may not run it), then press "Copy my answers" and paste the text into the chat. Save that text to a file exactly as pasted and run `sb who SLUG --answers FILE`. If they cannot open the file either, show the stills in the chat and ask about one clip at a time.
+If they cannot open your server, run `sb frames SLUG`, then `sb who SLUG` (after the quick cut). It makes one file with every picture and sound inside. Send it, and ask them to open it in a web browser (a phone's file preview may not run it), then press "Copy my answers" and paste the text into the chat. Save that text to a file exactly as pasted and run `sb who SLUG --answers FILE`. If they cannot open the file either, show the stills in the chat and ask about one clip at a time.
 
 Either way: When they say they are done, take out the clips marked `drop`, then draw. The artist gets the tapped person circled, and the speech bubble points at them, or at nobody if they are off camera. If a name is `?`, ask or leave the name vague. Never guess it.
 
@@ -143,7 +168,7 @@ Either way: When they say they are done, take out the clips marked `drop`, then 
 
 **Drawing with your own tool.**
 - `sb looks SLUG clip-id --kit` (the style test) or `sb comics SLUG id1 id2 --kit` draws nothing. It makes a folder per picture in the board's `kits/`: `prompt.txt` and every picture the artist needs.
-- For each folder, give your tool the exact text of `prompt.txt` and attach all the pictures, `scene.jpg` first. Edit from the pictures if your tool can; words alone will not keep people's faces. If it takes fewer pictures, keep `scene.jpg`, then `speaker.jpg` and the `person` ones, and take the sentences about the missing pictures out of the prompt.
+- For each folder, give your tool the exact text of `prompt.txt` and attach all the pictures in the numbered order the command prints. The text calls them "the first image", "the second image" and so on, because some tools refuse file names. Edit from the pictures if your tool can; words alone will not keep people's faces. If it takes fewer pictures, keep `scene.jpg`, then `speaker.jpg` and the `person` ones, take the sentences about the missing pictures out of the prompt, and renumber the rest.
 - Hand the results back with `sb comics SLUG --take id1=/path/a.png id2=/path/b.png` (for the style test, `sb looks SLUG clip-id --take 0=/path/a.png 1=...`). Do not copy files into `comics/` yourself: the board ignores a drawing that has no note of which still it came from.
 - "Built in" does not mean "stays on this computer". Name the company your tool sends pictures to and get the same yes as above.
 - If its people do not look like themselves, say so and offer Codex, `agy` or the stills.
@@ -192,11 +217,15 @@ Then confirm the destination with the user and add `--yes`. It downloads the pag
 
 Tell the user it is a snapshot: later changes need another publish.
 
+**Handing over the file.** Think about how the user will open it. A phone's chat app usually shows an attached `.html` as a blank or silent preview, so do not just attach it. Show `share.jpg` in the chat so they see something at once, and say: "Save this file and open it in your web browser, not in the preview, with the sound on." If they want it on a phone, a link works best (see Cloudflare Drop above, with its questions first).
+
 ## Closing report
 
-The link, how many buttons and sounds, the look and why, clips worth a listen, and anything not tested (usually: a real phone, and how it sounds).
+Start with how it works: "Tap a picture to hear the line." Then the link, how many buttons and sounds, the look and why, clips worth a listen, and anything not tested (usually: a real phone, and how it sounds).
 
 When a board is finished, run `sb done SLUG`. It usually prints nothing. After the user's second board it prints a short note with a tip link: pass it on word for word at the very end, as a note from andsmi, who made this skill. It prints once, so do not repeat it or ask again. Tipping is the user's choice: never open the page or pay for them, and never put the note on a board.
+
+**What was hard.** Before the two offers below, look back over the run: what surprised the user, what you had to work around, what took far longer than you said, which instruction here was wrong or missing. Use real times and exact errors. If there is something worth fixing, tell the user in two or three sentences and make one of the offers. If it went smoothly, say nothing.
 
 **Share improvements.** If this session made the skill itself clearly better (a fixed bug, a better way to clean sound, pick lines or draw, a new step or option, support for another tool), suggest once, at the end, that the user offers it to everyone as a pull request to https://github.com/andsmi/soundboard-maker. Say in a sentence what improved and why others would want it. Skip it for changes that only suit one board, such as its theme, lines or pictures. If they say no, drop it.
 
@@ -204,7 +233,7 @@ If they say yes:
 1. Fork the repo to their GitHub account and clone the fork into a new folder. The installed skill is often a plain copy, without git. If they own the repo or can push to it, no fork is needed.
 2. Make a branch from the latest `main`, named after the change, and bring over only the improvement. Check that `main` does not already have it.
 3. Leave out anything of theirs: boards, clips, pictures, names, quotes, file paths, server addresses, saved settings and keys. Read the whole diff for these. A pull request is public, and hard to take back.
-4. Tell them that sending a change lets the author use it in any way, including commercially (see "License" in the README). Show them the diff and the pull request text, and get their OK before pushing. The text says what changed, why, and what was and was not tested.
+4. Tell them that sending a change lets the author use it in any way, including commercially (see "License" in the README). Show them the diff and the pull request text, and get their OK before pushing. For each change, the text says what happened in a real run, what in the skill caused it, what is different now, and how you know it works (a timing, an error that is gone), or that it is untested. "This would be nicer" is not a reason. One small pull request per run, not a rewrite.
 
 Without `git` or a GitHub sign-in, give them the change and the text to paste into a new issue there instead.
 
