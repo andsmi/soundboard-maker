@@ -47,6 +47,8 @@ main{max-width:1240px;margin:auto;padding:12px 12px 0;display:grid;grid-template
 :focus-visible{outline:4px solid #fff;outline-offset:2px}
 /* Above the picture, never on it: the words are often in that corner */
 #stop{position:absolute;z-index:1;top:-64px;right:0;width:52px;height:52px;padding:0;border-radius:50%;background:var(--main);color:#fff;box-shadow:0 0 0 3px var(--ink)}
+/* A page cannot tell if the phone is turned down, so the first picture opened always says this */
+#loud{position:absolute;z-index:1;left:0;bottom:calc(100% + 12px);max-width:calc(100% - 68px);margin:0;padding:8px 14px;border-radius:20px;background:var(--accent);color:var(--ink);border:3px solid var(--ink);font-size:14px;line-height:1.2;font-weight:800}
 /* The ring runs down while the picture is open. When it is empty, the picture closes */
 #stop svg{display:block;width:100%;height:100%;fill:none;stroke:#fff;stroke-width:4;stroke-linecap:round}#stop circle{stroke-linecap:butt;stroke-dasharray:100;transform:rotate(-90deg);transform-origin:center}#stop circle:first-child{opacity:.3}
 .held #stop circle{display:none}
@@ -54,7 +56,7 @@ main{max-width:1240px;margin:auto;padding:12px 12px 0;display:grid;grid-template
 #nav{display:flex;gap:8px;padding:0 6px 6px;cursor:default}
 #nav button{flex:1;display:flex;align-items:center;justify-content:center;min-width:0;height:52px;padding:0 6px;border-radius:26px;background:var(--accent);color:var(--ink);border:3px solid var(--ink)}#nav svg{width:26px;height:26px}
 /* A phone on its side: picture on the left, words and buttons on the right */
-@media(max-height:480px) and (min-width:560px){#big{display:grid;grid-template:1fr auto/1fr 190px;width:min(92vw,calc((100dvh - 50px)*1.5 + 200px))}#big .a{grid-row:span 2}#stop{top:-10px;right:-10px}#big .w{padding-top:44px;overflow:hidden}#nav{flex-direction:column}#nav button{flex:none;height:46px}}
+@media(max-height:480px) and (min-width:560px){#big{display:grid;grid-template:1fr auto/1fr 190px;width:min(92vw,calc((100dvh - 50px)*1.5 + 200px))}#big .a{grid-row:span 2}#stop{top:-10px;right:-10px}#loud{left:8px;bottom:8px;max-width:calc(100% - 214px)}#big .w{padding-top:44px;overflow:hidden}#nav{flex-direction:column}#nav button{flex:none;height:46px}}
 #tip{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--ink);border:3px solid var(--ink);transition:opacity .3s,visibility 0s}
 #tip svg{width:28px;height:28px}
 #own{position:fixed;left:calc(16px + env(safe-area-inset-left));bottom:calc(16px + env(safe-area-inset-bottom));min-height:52px;padding:0 18px;border-radius:26px;background:var(--accent);color:var(--ink);border:3px solid var(--ink);font-weight:800;transition:opacity .3s,visibility 0s}
@@ -82,11 +84,11 @@ main{max-width:1240px;margin:auto;padding:12px 12px 0;display:grid;grid-template
 <header><!--{{HEADER}}-->
 <div class="h"><h1>{{H1}}</h1></div></header>
 <div class="bar"><p id="msg" role="status">Loading sounds…</p><button id="edit" {{EDIT}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="m4 18 4.5-4.5 3 3"/><path d="M19.2 3.3a1.9 1.9 0 0 1 2.7 2.7L15 13l-3.5.8.8-3.500z"/></svg><span>Done</span></button></div>
-<main id="m"></main><!--{{MADE}}--><!--{{COUNT}}--><!--{{OWN}}--><!--{{TIP}}--><div id="dim"></div><div id="big"><button id="stop" aria-label="Close"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="22" pathLength="100"/><circle cx="26" cy="26" r="22" pathLength="100"/><path d="m19 19 14 14M33 19 19 33"/></svg></button><span class="a" aria-hidden="true"><img alt=""><span class="p"></span></span><div class="w" aria-hidden="true"><b></b><em></em><i></i></div><div id="nav"><button id="again" aria-label="Replay" title="Replay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.400-5.500"/><path d="M4 3.500v4.200h4.200"/></svg></button><button id="any" aria-label="Random" title="Random"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.500c5 0 5.500 10 11 10H21M3 17h3.500c1.800 0 3-1.300 4-3M13.500 10c1-1.700 2.200-3 4-3H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/></svg></button><button id="next" aria-label="Next" title="Next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div></div>
+<main id="m"></main><!--{{MADE}}--><!--{{COUNT}}--><!--{{OWN}}--><!--{{TIP}}--><div id="dim"></div><div id="big"><p id="loud" hidden>Can't hear it? Turn your sound up.</p><button id="stop" aria-label="Close"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="22" pathLength="100"/><circle cx="26" cy="26" r="22" pathLength="100"/><path d="m19 19 14 14M33 19 19 33"/></svg></button><span class="a" aria-hidden="true"><img alt=""><span class="p"></span></span><div class="w" aria-hidden="true"><b></b><em></em><i></i></div><div id="nav"><button id="again" aria-label="Replay" title="Replay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.400-5.500"/><path d="M4 3.500v4.200h4.200"/></svg></button><button id="any" aria-label="Random" title="Random"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.500c5 0 5.500 10 11 10H21M3 17h3.500c1.800 0 3-1.300 4-3M13.500 10c1-1.700 2.200-3 4-3H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/></svg></button><button id="next" aria-label="Next" title="Next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div></div>
 <script type="application/json" id="data">{{DATA}}</script>
 <script>
 const $=s=>document.querySelector(s),a=new Audio(),urls={};let on=null;
-const big=$('#big'),bar=big.querySelector('.p'),calm=matchMedia('(prefers-reduced-motion:reduce)');let ring,move,gone;const OPEN=12; // seconds a picture stays open, or longer if the line is longer
+const big=$('#big'),bar=big.querySelector('.p'),calm=matchMedia('(prefers-reduced-motion:reduce)');let ring,move,gone,told=false;const READY='Turn your sound up, then tap a picture.',OPEN=12; // seconds a picture stays open, or longer if the line is longer
 // The big picture grows out of its button and shrinks back into it
 const from=c=>{const r=c.querySelector('.a').getBoundingClientRect(),b=big.querySelector('.a').getBoundingClientRect(),o=big.getBoundingClientRect(),k=r.width/b.width;
  return{transform:`translate(${r.left-o.left-(b.left-o.left)*k}px,${r.top-o.top-(b.top-o.top)*k}px) scale(${k})`,opacity:.3}};
@@ -118,7 +120,7 @@ const clock=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h+':'+
 const one=!!$('#data').textContent.trim(),swap=$('#edit'),idle=one?'See the original pictures':'Change pictures',busy=one?'Back to the drawings':'Done';
 swap.ariaLabel=swap.title=idle;swap.querySelector('span').textContent=one?'Drawings':'Done';
 swap.onclick=()=>{stop();const e=document.body.classList.toggle(one?'stills':'editing');swap.ariaLabel=swap.title=e?busy:idle;
- $('#msg').textContent=!e?'Tap a picture to play it.':one?'These are the original pictures. Tap one to play it.':'Arrows move through the movie frames. A new choice shows the photo until its comic is redrawn.';cards.forEach(f=>f())};
+ $('#msg').textContent=!e?READY:one?'These are the original pictures. Tap one to play it.':'Arrows move through the movie frames. A new choice shows the photo until its comic is redrawn.';cards.forEach(f=>f())};
 function card(b){
  const c=el('div','c'),p=el('button','b'),img=el('img'),art=el('span','a'),t=el('span','q'),
   f=el('div','f'),prev=el('button','','‹'),tm=el('span'),next=el('button','','›'),N=b.items.length;
@@ -137,7 +139,7 @@ function card(b){
   if(N>1){const nx=b.items[(i+1)%N];new Image().src=src(nx,nx.pick)}
   on=c;bar.style.width=0;c.classList.add('on');
   const[q,w,d]=big.querySelectorAll('b,em,i'),g=big.querySelector('img');g.src=img.src;g.style.objectPosition=img.style.objectPosition;q.hidden=!c.classList.contains('photo');q.textContent=it.phrase;w.textContent=it.character;d.textContent=it.description[0].toUpperCase()+it.description.slice(1);
-  big.classList.add('open');if(swap){clearTimeout(gone);move.cancel();move=big.animate({opacity:[.4,1]},180)}else slide(c);document.body.classList.add('playing');a.src=urls[it.id]||it.file;
+  $('#loud').hidden=told;told=true;big.classList.add('open');if(swap){clearTimeout(gone);move.cancel();move=big.animate({opacity:[.4,1]},180)}else slide(c);document.body.classList.add('playing');a.src=urls[it.id]||it.file;
   a.play().then(()=>{if(on===c&&!document.body.classList.contains('held'))count()}).catch(e=>{if(e.name!=='AbortError'){stop();$('#msg').textContent='Could not play that one. Tap it again.'}})};
  p.onclick=()=>play();
  const step=async v=>{const it=b.items[i],k=(it.pick)+v;it.pick=k;show();
@@ -148,7 +150,7 @@ function card(b){
 (async()=>{try{
  const get=async u=>{const r=await fetch(u);if(!r.ok)throw 0;return r.json()};
  const packed=$('#data').textContent.trim(),bs=packed?JSON.parse(packed):await get('data.json');
- bs.forEach(b=>$('#m').append(card(b)));$('#msg').textContent='Tap a picture to play it.';
+ bs.forEach(b=>$('#m').append(card(b)));$('#msg').textContent=READY;
  // Preload as blobs: instant taps, and iOS needs no byte-range support from the server
  const s=bs.flatMap(b=>b.items);await Promise.all([1,2,3,4].map(async()=>{let c;while(c=s.shift()){try{const r=await fetch(c.file);if(r.ok)urls[c.id]=URL.createObjectURL(await r.blob())}catch{}}}));
 }catch(e){$('#msg').textContent='Could not load the sounds. Check the connection and reload.'}})();
