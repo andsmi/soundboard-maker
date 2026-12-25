@@ -69,7 +69,7 @@ If your agent runs in the cloud, attach the video to your message instead. The w
 | A random number for the board | The title, names or quotes |
 | A summary, such as "Animated movie, home video, 10 buttons" | Which buttons people tap |
 
-The counting is done by [GoatCounter](https://www.goatcounter.com/help/privacy). It uses no cookies. It sees each visitor's IP address, as any website does, and says it does not store it. It does keep totals for browser, system, language, country and similar.
+The counting is done by [GoatCounter](https://www.goatcounter.com/help/privacy). It uses no cookies. It sees each visitor's IP address, as any website does, and says it does not store it. It does keep totals for browser, system, country and similar.
 
 Not counted: boards you have not put on the web, boards from films you have no right to publish, copies opened as a file or on a home network, and visitors whose browser asks not to be tracked. Your agent tells you about the counter before your first publish, the tool repeats it each time it makes the file, and every counted board says so at the bottom of the page.
 
