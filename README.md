@@ -23,17 +23,24 @@ It works on old films too, if they are in the public domain or you have the righ
 
 ## Examples
 
-Five finished boards are in [`examples/`](examples). Each is one file: download it and open it in a browser.
+Tap a picture to open the board, then turn your sound on.
 
-| Board | Video | Pictures |
-|---|---|---|
-| [The Wedding, 1994](examples/wedding-1994.html) | Home video | 1990s animated fairy tale |
-| [Family Christmas, 1999](examples/family-christmas-1999.html) | Home video | 3D animated movie |
-| [Reefer Madness](examples/reefer-madness.html) | 1930s film, public domain | Exploitation movie poster |
-| [Night of the Living Dead](examples/night-of-the-living-dead.html) | 1968 film, public domain | Horror comic |
-| [Reagan One-Liners](examples/reagan-one-liners.html) | White House recordings, public domain | Newspaper cartoon |
+<table>
+<tr>
+<td width="50%" valign="top"><a href="https://andsmi.github.io/soundboard-maker/examples/reefer-madness.html"><img src="examples/reefer-madness.jpg" alt="Play the Reefer Madness soundboard"></a><br><b><a href="https://andsmi.github.io/soundboard-maker/examples/reefer-madness.html">Reefer Madness</a></b><br>1930s film, public domain. Drawn as an exploitation movie poster.</td>
+<td width="50%" valign="top"><a href="https://andsmi.github.io/soundboard-maker/examples/night-of-the-living-dead.html"><img src="examples/night-of-the-living-dead.jpg" alt="Play the Night of the Living Dead soundboard"></a><br><b><a href="https://andsmi.github.io/soundboard-maker/examples/night-of-the-living-dead.html">Night of the Living Dead</a></b><br>1968 film, public domain. Drawn as a horror comic.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://andsmi.github.io/soundboard-maker/examples/reagan-one-liners.html"><img src="examples/reagan-one-liners.jpg" alt="Play the Reagan One-Liners soundboard"></a><br><b><a href="https://andsmi.github.io/soundboard-maker/examples/reagan-one-liners.html">Reagan One-Liners</a></b><br>White House recordings, public domain. Drawn as newspaper cartoons.</td>
+<td width="50%" valign="top"><a href="https://andsmi.github.io/soundboard-maker/examples/wedding-1994.html"><img src="examples/wedding-1994.jpg" alt="Play the The Wedding, 1994 soundboard"></a><br><b><a href="https://andsmi.github.io/soundboard-maker/examples/wedding-1994.html">The Wedding, 1994</a></b><br>Home video. Drawn as a 1990s animated fairy tale.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://andsmi.github.io/soundboard-maker/examples/family-christmas-1999.html"><img src="examples/family-christmas-1999.jpg" alt="Play the Family Christmas, 1999 soundboard"></a><br><b><a href="https://andsmi.github.io/soundboard-maker/examples/family-christmas-1999.html">Family Christmas, 1999</a></b><br>Home video. Drawn as a 3D animated movie.</td>
+<td width="50%" valign="top"><b>Yours</b><br>It is on a tape in a cupboard. You know the one.</td>
+</tr>
+</table>
 
-On the three public domain boards, the picture button swaps the drawings for the original stills. The family boards only have the drawings.
+Each board is one file, kept in [`examples/`](examples). On the three public domain boards, the picture button swaps the drawings for the original stills. The family boards only have the drawings.
 
 ## Install
 
