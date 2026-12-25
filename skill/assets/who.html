@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<title>Who said it? {{TITLE}}</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#1d2233;color:#fff;font:17px/1.4 system-ui,sans-serif;padding-bottom:calc(130px + env(safe-area-inset-bottom))}
+header,main{max-width:1100px;margin:auto;padding:16px}h1{margin:8px 0 4px;font-size:28px;line-height:1.1}header p{margin:0}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:18px;align-items:start;padding-top:0}
+section{background:#fff;color:#16141c;border-radius:14px;overflow:hidden}.out{opacity:.5}
+.f{position:relative;display:block;width:100%;padding:0;border:0;background:#000;cursor:crosshair;touch-action:manipulation}.f img{display:block;width:100%;aspect-ratio:var(--r,16/9)}
+.f i{position:absolute;width:64px;height:64px;margin:-32px;border:5px solid #ff2d3a;border-radius:50%;box-shadow:0 0 0 2px #fff,inset 0 0 0 2px #fff;pointer-events:none}.f i::after{content:"";position:absolute;inset:0;margin:auto;width:10px;height:10px;border-radius:50%;background:#ff2d3a;border:1px solid #fff}
+.row{display:flex;gap:8px;padding:10px 12px 0}.in{padding:0 12px 14px}
+button{font:inherit;font-weight:700;color:inherit;-webkit-tap-highlight-color:transparent}
+.row button{min-height:48px;border:2px solid #16141c;border-radius:10px;background:#fff;padding:0 12px;cursor:pointer}.row .play{flex:1;background:#c8202c;border-color:#c8202c;color:#fff}.row button:disabled{opacity:.3}
+.row .off{flex:1}.off[aria-pressed=true]{background:#16141c;color:#fff}
+label{display:block;margin-top:10px;font-size:15px;font-weight:600;color:#444}
+input:not([type=checkbox]),textarea{display:block;width:100%;margin-top:4px;font:inherit;font-size:17px;font-weight:400;padding:10px;border:1px solid #888;border-radius:8px;color:#111;background:#fff;resize:vertical}
+.keep{display:flex;align-items:center;gap:10px;min-height:44px}.keep input{width:24px;height:24px}
+#bar{position:fixed;inset:auto 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));background:#c8202c;font-weight:700;text-align:center}#s{margin:0}#copy{min-height:48px;margin-top:8px;padding:0 24px;border:0;border-radius:10px;background:#fff;color:#16141c;cursor:pointer}
+:focus-visible{outline:4px solid #2a7fff;outline-offset:2px}
+</style></head><body>
+<header><h1>Who said it?</h1><p>Play each one, then tap the person who is speaking, or say the voice is offscreen. <span id="how">Answers save as you go.</span></p></header>
+<datalist id="names"></datalist><main></main><div id="bar"><p id="s" role="status">Loading…</p><button id="copy" type="button" hidden>Copy my answers</button><textarea id="txt" rows="4" readonly hidden aria-label="Your answers"></textarea></div>
+<script id="data" type="application/json">{{DATA}}</script>
+<script>
+const $=s=>document.querySelector(s),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e},a=new Audio(),D=JSON.parse($('#data').textContent||'null');let all=[],now; // D: everything inside this one file, no server
+const say=t=>$('#s').textContent=t,done=i=>i.drop||i.who,count=()=>{const n=all.filter(done).length;say(n===all.length?D?'All done. Copy your answers and paste them in your chat.':'All done. Go back to your chat and say so.':n+' of '+all.length+' done')};
+const names=()=>$('#names').replaceChildren(...[...new Set(all.map(i=>i.character).filter(n=>n&&n!=='?'))].map(n=>Object.assign(el('option'),{value:n})));
+let line=Promise.resolve();
+const F=['who','character','phrase','drop'],mine=()=>all.map(i=>Object.fromEntries([['id',i.id],...F.filter(k=>i[k]!=null).map(k=>[k,i[k]])]));
+const keepLocal=()=>{try{localStorage.setItem('who-'+D.slug,JSON.stringify(mine()))}catch{}};
+const save=(i,v)=>{Object.assign(i,v);if(D){$('#txt').hidden=true;keepLocal();return count()}line=line.then(async()=>{try{const r=await fetch('who',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:i.id,...v})});if(!r.ok)throw 0;count()}catch{say('Not saved. Check the connection and try that one again.')}})};
+const stop=()=>{a.pause();if(now)now.textContent='Play';now=null};a.onended=stop;
+function card(i){
+ const c=el('section'),f=el('button','f'),im=el('img'),ring=el('i'),r1=el('div','row'),r2=el('div','row'),prev=el('button','','‹'),play=el('button','play','Play'),next=el('button','','›'),off=el('button','off','Voice is offscreen'),box=el('div','in'),last=i.frames.length-1;
+ let k=i.who&&i.who.at?i.who.frame:i.pick;im.alt='';prev.ariaLabel='Earlier picture';next.ariaLabel='Later picture';
+ im.onload=()=>f.style.setProperty('--r',im.naturalWidth+'/'+im.naturalHeight);
+ const show=()=>{im.src=i.pics?i.pics[k]:`frames/${i.id}_${k}.jpg`;const w=i.who;ring.hidden=!(w&&w.at&&w.frame===k);if(!ring.hidden){ring.style.left=100*w.at[0]+'%';ring.style.top=100*w.at[1]+'%'}
+  off.setAttribute('aria-pressed',!!(w&&w.off));prev.disabled=k<=0;next.disabled=k>=last;c.classList.toggle('out',!!i.drop);f.ariaLabel='Tap the person who says: '+i.phrase};
+ f.onclick=e=>{if(!e.detail)return;const b=im.getBoundingClientRect(),n=v=>Math.min(1,Math.max(0,+v.toFixed(3)));save(i,{who:{frame:k,at:[n((e.clientX-b.left)/b.width),n((e.clientY-b.top)/b.height)]}});show()};
+ off.onclick=()=>{save(i,{who:i.who&&i.who.off?null:{off:true}});show()};prev.onclick=()=>{k--;show()};next.onclick=()=>{k++;show()};
+ play.onclick=()=>{const was=now===play;stop();if(was)return;a.src=i.file;now=play;play.textContent='Stop';a.play().catch(e=>{if(e.name!=='AbortError'){stop();say('Could not play that one.')}})};
+ const field=(t,tag,key)=>{const l=el('label','',t),x=el(tag);x.value=i[key]==='?'?'':i[key]||'';if(tag==='input')x.setAttribute('list','names');else x.rows=2;x.onchange=()=>{const v=x.value.trim();if(v||key==='character')save(i,{[key]:v||'?'});names()};l.append(x);return l};
+ const keep=el('label','keep'),q=el('input');q.type='checkbox';q.checked=!i.drop;q.onchange=()=>{save(i,{drop:!q.checked});show()};keep.append(q,'Keep this one');
+ f.append(im,ring);r1.append(prev,play,next);r2.append(off);box.append(field('Name','input','character'),field('Words','textarea','phrase'),keep);c.append(f,r1,r2,box);show();return c}
+$('#copy').onclick=async()=>{const t=$('#txt');t.value='My "Who said it?" answers: '+JSON.stringify({board:D.slug,answers:mine()});
+ try{await navigator.clipboard.writeText(t.value);say('Copied. Paste it in your chat.')}catch{t.hidden=false;t.focus();t.select();t.setSelectionRange(0,t.value.length);let ok=false;try{ok=document.execCommand('copy')}catch{}say(ok?'Copied. Paste it in your chat.':'Copy all of this text and paste it in your chat.')}};
+if(D){$('#how').textContent='When you are done, copy your answers and paste them in your chat.';$('#copy').hidden=false;try{for(const o of JSON.parse(localStorage.getItem('who-'+D.slug))||[]){const i=D.items.find(i=>i.id===o.id);if(i)for(const k of F)if(k in o)i[k]=o[k]}}catch{}}
+(D?Promise.resolve([D]):fetch('data.json').then(r=>{if(!r.ok)throw 0;return r.json()})).then(bs=>{all=bs.flatMap(b=>b.items);$('main').append(...all.map(card));names();count()}).catch(()=>say('Could not load. Reload the page.'));
+</script></body></html>

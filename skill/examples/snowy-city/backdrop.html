@@ -1,0 +1,9 @@
+<div id="city" aria-hidden="true"><svg viewBox="0 0 800 400" preserveAspectRatio="xMidYMax slice"><g id="far" fill="#3a3f8f"></g><g id="near" fill="#171d52"></g><path d="M0 372Q130 345 270 366T540 360T800 370V400H0Z" fill="#dfe8ff"/></svg><i></i></div>
+<svg id="lights" aria-hidden="true"></svg>
+<script>{const $=s=>document.querySelector(s);
+// Backdrop: a snowy downtown and the string of lights
+{const row=(id,n,lo,hi,lit)=>{let h='';for(let k=0;k<n;k++){const w=800/n,x=k*w,t=lo+(k*37%11)/10*(hi-lo);h+=`<rect x="${x}" y="${400-t}" width="${w-4}" height="${t}"/>`;
+ if(lit)for(let y=412-t;y<350;y+=16)for(let X=x+8;X<x+w-14;X+=14)if((X*7+y*3|0)%5<2)h+=`<rect x="${X}" y="${y}" width="6" height="8" fill="#ffd977"/>`}$(id).innerHTML=h};
+ row('#far',15,150,330);row('#near',11,70,230,1);
+ const draw=()=>{const W=$('#lights').clientWidth;let d='M0 2',h='';for(let x=0,k=0;x<W;x+=60){d+=`Q${x+30} 20 ${x+60} 2`;[12,30,48].forEach(o=>{const y=2+18*2*(o/60)*(1-o/60);h+=`<ellipse cx="${x+o}" cy="${y+7}" rx="4" ry="6" stroke="#120c1c" stroke-width="1.5" fill="${['#ffd02e','#39b54a','#4fb4ff','#ff5fa2'][k++%4]}"/>`})}
+  $('#lights').innerHTML=`<path d="${d}" fill="none" stroke="#120c1c" stroke-width="2.5"/>`+h};draw();addEventListener('resize',draw)}}</script>
