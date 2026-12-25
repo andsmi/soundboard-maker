@@ -46,7 +46,21 @@ Finish with `sb check`, which tests every source and shows which image tools wor
 
 **One video file, such as a home video:** `sb init SLUG --file /path/video.mp4 --title "Title"`. No setup needed.
 
-**Uploaded videos.** If the user attached a video, use it: find where the tool saved it and pass that path to `--file`. If there is no video yet and you cannot reach their files, ask: "Upload the video here and I'll get started." If the upload is refused or too big, ask for a shorter part, a few minutes with the best moments, or a smaller copy (720p is plenty). An upload puts the whole video on that service, so for home videos say so before they send it. If the video never arrives, or `ffmpeg`, `uv` or the model downloads are blocked there, say which one failed and suggest a tool on their own computer.
+**Uploaded videos.** If the user attached a video, use it: find where the tool saved it and pass that path to `--file`. If there is no video yet and you cannot reach their files, ask: "Upload the video here and I'll get started." If the upload is refused or too big, ask for a smaller copy (see below) or a shorter part, a few minutes with the best moments. An upload puts the whole video on that service, so for home videos say so before they send it. If the video never arrives, or `ffmpeg`, `uv` or the model downloads are blocked there, say which one failed and suggest a tool on their own computer.
+
+**Making a video small enough to upload.** Shrinking is fine. Every service has its own limit, and they change, so go by what the upload page or its error says. Shrink the picture and leave the sound alone, because the sound is what makes the board.
+
+| Copy | 30 minutes | Use it when |
+|---|---|---|
+| 720p, 1000k video | about 240 MB | the video is HD and it fits |
+| **480p, 350k video** | **about 100 MB** | **the smallest we recommend.** Old tapes hold no more detail than 480p anyway |
+| 360p, 200k video | about 70 MB | last resort: faces go soft, so drawings lose likeness |
+
+Sound stays at 96k or better in all three. This makes the recommended one (for the others, change `480` and both video numbers):
+
+`ffmpeg -i in.mov -vf "scale=-2:'min(480,ih)'" -r 24 -c:v libx264 -b:v 350k -maxrate 700k -bufsize 1400k -c:a aac -ac 1 -b:a 96k -movflags +faststart small.mp4`
+
+To fit a limit, video rate in k = (limit in MB x 7500 / length in seconds) - 96. If that comes out under 300, cut the video into parts (`-ss START -t LENGTH`) rather than going lower. Without ffmpeg, HandBrake (free) does the same: 480p, average bitrate 350, AAC mono 96. Keep the original: if the user has it on their computer, a board made there from the full file looks better, above all with reframing.
 
 `sb find TITLE`, then `sb init SLUG --pick N --title "Movie"`. This copies out the dialogue track and subtitles; the film itself is only read. If several copies match, prefer one with 5.1 sound, because its centre channel is nearly pure dialogue. Avoid copies marked HC, HardSub or KORSUB: they have subtitles printed into the picture. If the first stills show some, look for another copy; drawn pictures leave them out, but plain stills cannot. 
 
@@ -81,7 +95,7 @@ Write them into `board.json` in the board's folder:
     "start": 1546.1, "end": 1548.9}]}]}
 ```
 
-Optional per clip: `balloon` (shorter words for the picture), `speaker` (who the words belong to when the picture is ambiguous, such as "the man on the left"), `denoise` (`"none"` or `"deep"`), `focus` (such as `"85% 50%"`, which part of a very wide picture to keep when it is cropped).
+Optional per clip: `balloon` (shorter words for the picture), `speaker` (who the words belong to when the picture is ambiguous, such as "the man on the left"), `denoise` (`"none"`, `"demucs"` or `"deep"`), `focus` (such as `"85% 50%"`, which part of a very wide picture to keep when it is cropped).
 
 Order: the signature bit first, then the fan favourites, then the rest grouped by scene in story order, with a closing line last. Keep the init fields that are already in the file.
 
@@ -89,9 +103,9 @@ Run `stt align SLUG` to tighten start and end to the words. For each `BY HAND` l
 
 ## 4. Sound
 
-`sb cut SLUG`, then `stt check SLUG`. The recipe isolates voices, lowers the background between words and evens out the volume. Compression is off on purpose: it raised the background about 5 dB when measured.
+`stt starts SLUG` first: it finds grunts, breaths and other people's last words in front of each phrase and leaves them out of the sound (`sound_from` in `board.json`; the pictures keep their times). Run it again if you change a start or a phrase. It leaves phrases that repeat their first words alone; if one of those opens with a stray sound, set `sound_from` (seconds into the video) by hand. Then `sb cut SLUG`, and `stt check SLUG`. The recipe isolates voices, takes room noise down by up to 12 dB, lowers the background between words and evens out the volume. Compression is off on purpose: it raised the background about 5 dB when measured.
 
-**Old or noisy sound.** For films from before about 1970, tape transfers, or any clip the report shows with a gain over about +15 dB, set `"denoise": "deep"` at the top of `board.json` before cutting. It also removes hiss and crackle, but can blur a mumbled word: set `"denoise": "demucs"` on a clip that reads back worse.
+**Old or noisy sound.** For films from before about 1970, tape transfers, or any clip the report shows with a gain over about +15 dB, set `"denoise": "deep"` at the top of `board.json` before cutting. It also removes hiss and crackle, but can blur or eat words: set `"denoise": "soft"` (the usual recipe) on a clip that reads back worse. For a home video, stay with the usual recipe: in a test on a noisy 1999 Christmas, `deep` garbled most of the lines. If a clip still sounds hollow, `"demucs"` leaves out the noise step.
 
 For each `LOW` clip, compare with the phrase. Shouted, sung or mumbled lines often score low while sounding fine. If the words are garbled, set `"denoise": "none"` on that clip and cut again: isolation sometimes eats a shouted line, and then the noisier version is better. Background shouting stays, because it is voices too. You cannot hear the clips, so say that, and name the ones worth a listen.
 
@@ -119,9 +133,22 @@ Either way: When they say they are done, take out the clips marked `drop`, then 
 
 **Get people right.** The artist also sees two more frames from the same moment. When someone is small, blurred or turned away, look for them in other clips and add them to `board.json`: `"people": [{"look": "the small blonde child is a little girl with a curly high ponytail and a navy dress", "frames": ["clip-id_7", "clip-id_0@0,0.3,0.4,0.9"], "clips": ["clip-id"]}]`. The numbers after `@` crop the frame (left,top,right,bottom, 0 to 1). Leave out `clips` to use it on every picture. For home videos, ask the user who is who, and check ages, hair and clothes against the frames before drawing the whole board. Do not guess. Image tools fill in small or turned-away people with invented skin tones, hair and faces, and often make everyone in a scene look alike, so give each clearly visible person an entry that says plainly what the frames show (skin tone, hair, glasses, age, clothes). Then put each drawing beside its original frame and compare every person before showing it to the user. Redraw any that are wrong.
 
-**Ask before sending home videos.** The sound is not sent to any other service, but drawing a picture sends its stills to the image service (OpenAI for Codex, Google for `agy`). Say so, mention any children, and wait for a yes. Real stills need no upload.
+**Ask before sending home videos.** The sound is not sent to any other service, but drawing a picture sends its stills to the image service (OpenAI for Codex, Google for `agy`, and whoever runs your own image tool). Say so, mention any children, and wait for a yes. Real stills need no upload.
 
-**Choose the tool.** `sb check` lists what works. Codex or Antigravity (`agy`) draw on a plan the user already has; suggest whichever they have. `sb set-images codex|agy|openrouter` saves the choice; for OpenRouter add `--key TOKENREF` (without it, `OPENROUTER_API_KEY` is used). OpenRouter bills for every picture: say how many pictures and get a yes before using `--paid`, and again before redraws. With none of them, movie stills work well.
+**Choose the tool.** In our boards ChatGPT's image tool (in ChatGPT, or through Codex) and Google's (through Antigravity, `agy`) gave the best likenesses. Take the first of these that you have:
+1. **Your own image tool.** If you, the agent, can generate or edit images yourself, use that before anything else. `sb check` only looks for programs on this computer and cannot see your tools, so ignore "can draw pictures: nothing found", and do not run `sb set-images`.
+2. Codex or `agy` on this computer.
+3. OpenRouter, which bills per picture.
+4. Plain movie stills.
+
+**Drawing with your own tool.**
+- `sb looks SLUG clip-id --kit` (the style test) or `sb comics SLUG id1 id2 --kit` draws nothing. It makes a folder per picture in the board's `kits/`: `prompt.txt` and every picture the artist needs.
+- For each folder, give your tool the exact text of `prompt.txt` and attach all the pictures, `scene.jpg` first. Edit from the pictures if your tool can; words alone will not keep people's faces. If it takes fewer pictures, keep `scene.jpg`, then `speaker.jpg` and the `person` ones, and take the sentences about the missing pictures out of the prompt.
+- Hand the results back with `sb comics SLUG --take id1=/path/a.png id2=/path/b.png` (for the style test, `sb looks SLUG clip-id --take 0=/path/a.png 1=...`). Do not copy files into `comics/` yourself: the board ignores a drawing that has no note of which still it came from.
+- "Built in" does not mean "stays on this computer". Name the company your tool sends pictures to and get the same yes as above.
+- If its people do not look like themselves, say so and offer Codex, `agy` or the stills.
+
+**Codex and `agy`** draw on a plan the user already has; suggest whichever they have. `sb set-images codex|agy|openrouter` saves the choice; for OpenRouter add `--key TOKENREF` (without it, `OPENROUTER_API_KEY` is used). OpenRouter bills for every picture: say how many pictures and get a yes before using `--paid`, and again before redraws. With none of them, movie stills work well.
 
 Then draw two or three different scenes first: `sb comics SLUG id1 id2`. Show the user, adjust `art` in `board.json`, and only then run `sb comics SLUG` for the rest, in the background (about a minute each, six at a time). The user asking for drawn pictures covers that set, not endless rerolls.
 

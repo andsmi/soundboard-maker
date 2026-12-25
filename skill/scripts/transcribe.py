@@ -8,6 +8,7 @@
   srt SLUG            make subtitles when the movie has none (slow: minutes)
   sync SLUG           check downloaded subtitles against the film's sound, and shift them if they are off
   align SLUG [ids]    tighten each clip's start/end to the spoken words, and save them
+  starts SLUG [ids]   find sounds before the first word (a breath, the end of someone else's line) and leave them out
   words SLUG A B      print every word between A and B seconds, with times
   check SLUG [ids]    read the finished clips back and list the ones that do not match
 """
@@ -41,6 +42,39 @@ def ratio(a, b): return difflib.SequenceMatcher(None, norm(a), norm(b), autojunk
 def heard(a, b):
     a = max(0, a); S = M.transcribe(audio(WAV, a, b), language=lang, word_timestamps=True, condition_on_previous_text=False)[0]
     return [(w.word.strip(), a + w.start, a + w.end) for s in S for w in s.words]
+
+
+def first_word(i, step=.08, most=1.2):
+    """Where the sound may start: as late as possible with the whole phrase still there.
+    Word times cannot tell, because the first word is stretched back over any noise in front of it. So cut the
+    front off bit by bit and ask how likely the phrase still is. That falls sharply once the first word is hurt."""
+    from faster_whisper.audio import pad_or_trim
+    from faster_whisper.tokenizer import Tokenizer
+    a, b = i["start"], i["end"]; x = audio(WAV, a, b); R = 16000
+    cuts = np.arange(0, min(most, (b - a) / 2) + .001, step); tk = Tokenizer(M.hf_tokenizer, M.model.is_multilingual, task="transcribe", language=lang)
+    words = tk.encode(" " + i["phrase"]); score = []
+    for s in cuts:
+        y = np.concatenate([np.zeros(R // 4, np.float32), x[int(s * R):]])
+        w = M.find_alignment(tk, [words], M.encode(pad_or_trim(M.feature_extractor(y))), len(y) // 160)[0]
+        p = np.log(np.maximum([k["probability"] for k in w if k["word"].strip()], 1e-4)); score.append(p[0] + p[:4].mean() + p.mean())
+    score = np.array(score); top = int(score.argmax()); before = said(x)
+    for drop in (.8, .3, 0):  # bold first, then more careful
+        k = top
+        while k + 1 < len(cuts) and score[k + 1] > score[top] - drop: k += 1
+        # step back from the last safe cut to the quietest moment just before it
+        n = R // 50; lo = max(0, cuts[k] - .2); hi = cuts[k]; f = np.arange(int(lo * R), max(int(lo * R) + 1, int(hi * R)), n // 2)
+        q = f[int(np.argmin([np.mean(x[j:j + n] ** 2) for j in f]))]
+        if q / R < .06 or intact(i["phrase"], before, said(x[q:])): return round(a + float(q) / R, 2)
+    return a
+
+
+def said(x): return " ".join(s.text for s in M.transcribe(x, language=lang)[0])
+
+
+def intact(phrase, before, after):
+    """Listen again after a cut: the first word must not have gone missing, nor the rest become harder to make out."""
+    w = norm(phrase)[0]
+    return (w in norm(after)[:4] or w not in norm(before)) and ratio(phrase, after) >= ratio(phrase, before) - .05
 
 
 its = [i for x in B["buttons"] for i in x["items"]]; pick = [i for i in its if not rest or i["id"] in rest]
@@ -105,6 +139,15 @@ elif mode == "align":
         if k0: s = max(s, min(W[k0 - 1][2], W[k0][1]))
         if k1 + 1 < len(W): e = max(W[k1][2], min(e, W[k1 + 1][1] - .03))
         i["start"], i["end"] = round(max(0, s), 2), round(e, 2); print(f"ok {i['id']}: {i['start']}-{i['end']}")
+    p = D / "board.json.tmp"; p.write_text(json.dumps(B, indent=1, ensure_ascii=False)); os.replace(p, D / "board.json")
+elif mode == "starts":
+    for i in pick:
+        i.pop("sound_from", None); w = norm(i["phrase"])
+        if any(w[k:k + 2] == w[:2] for k in range(2, len(w))):  # "faster, play it faster": the first one could go missing unnoticed
+            print(f"{i['id']}: repeats its first words, left alone. Listen to the start"); continue
+        t = first_word(i)
+        if t - i["start"] >= .06: i["sound_from"] = t
+        print(f"{i['id']}: " + (f"leaves out the first {t - i['start']:.2f}s" if "sound_from" in i else "starts on the first word"), flush=True)
     p = D / "board.json.tmp"; p.write_text(json.dumps(B, indent=1, ensure_ascii=False)); os.replace(p, D / "board.json")
 elif mode == "check":
     low = 0

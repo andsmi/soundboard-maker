@@ -16,8 +16,10 @@
 Chain (defaults):
   1. decode to 48 kHz mono (5.1 source: front-centre channel only), with --ctx seconds of
      context either side when cutting from a movie
-  2. demucs voice isolation (removes music / effects; --denoise none if it damages a shouted line)
-     (--denoise deep also removes hiss and crackle; run it with: uv run --with deepfilternet==0.5.6)
+  2. demucs voice isolation (removes music / effects), then DeepFilterNet held to 12 dB, which takes
+     room noise down without eating the words (--denoise soft, the default)
+     (--denoise deep lets it remove all it can, for hiss and crackle; demucs is isolation only;
+     none if isolation damages a shouted line. soft and deep: uv run --with deepfilternet==0.5.6)
   3. high-pass 80 Hz, pre-level to -23 LUFS, then turn down the background between words
      (--ratio 3 adds compression, but that raised the background about 5 dB in tests)
   4. BS.1770 gated loudness -> one static gain to --lufs (default -16)
@@ -111,15 +113,16 @@ def demucs(x, model, threads):
 _df = None
 
 
-def deep(x):
-    """DeepFilterNet speech cleaner, after click removal: for hiss and crackle on old soundtracks and tapes."""
+def deep(x, limit=None):
+    """DeepFilterNet speech cleaner. No limit: click removal too, for hiss and crackle on old soundtracks and tapes.
+    With a limit in dB it only turns the noise down that far: in tests on a 1999 home video, no limit garbled most lines."""
     global _df
     import torch
     from df.enhance import enhance, init_df
     if _df is None: _df = init_df(log_level="ERROR")
-    y = np.frombuffer(sh(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-af", "adeclick=w=55:o=75:t=2",
+    y = x.astype(np.float32) if limit else np.frombuffer(sh(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-af", "adeclick=w=55:o=75:t=2",
                           "-f", "f32le", "-"], x.astype(np.float32).tobytes()), np.float32).copy()
-    y = enhance(_df[0], _df[1], torch.from_numpy(y)[None])[0].numpy()
+    y = enhance(_df[0], _df[1], torch.from_numpy(y)[None], atten_lim_db=limit)[0].numpy()
     return np.pad(y, (0, max(0, len(x) - len(y))))[:len(x)]
 
 
@@ -130,8 +133,8 @@ def process(x, a, lead=0, n=None):
     y = x
     if a.denoise != "none":
         y = demucs(y, a.model, a.threads)
-    if a.denoise == "deep":
-        g = a.pre - lufs(y[lead:lead + n]); y = deep(y * 10 ** (g / 20)) * 10 ** (-g / 20)
+    if a.denoise in ("soft", "deep"):
+        g = a.pre - lufs(y[lead:lead + n]); y = deep(y * 10 ** (g / 20), a.soft_limit if a.denoise == "soft" else None) * 10 ** (-g / 20)
     y = y[lead:lead + n]
     st = dict(in_lufs=lufs(raw), removed=db(raw - y) - db(raw) if a.denoise != "none" else None)
     # level-independent dynamics: pre-level, then compress, so the threshold means the same for every clip
@@ -197,7 +200,8 @@ def main():
     p.add_argument("--only", help="comma list of ids from --wins")
     p.add_argument("--channel", default="auto", help="auto | mix | FC | FL ... (auto = FC for 5.1, else mix)")
     p.add_argument("--ctx", type=float, default=3.0, help="seconds of context either side for the denoiser")
-    p.add_argument("--denoise", choices=["demucs", "deep", "none"], default="demucs")
+    p.add_argument("--denoise", choices=["soft", "demucs", "deep", "none"], default="soft")
+    p.add_argument("--soft-limit", type=float, default=12.0, help="most noise that --denoise soft may take away, dB")
     p.add_argument("--model", default="htdemucs_ft", help="demucs model (htdemucs is ~4x faster)")
     p.add_argument("--highpass", type=int, default=80)
     p.add_argument("--pre", type=float, default=-23.0, help="LUFS level fed to the compressor")
