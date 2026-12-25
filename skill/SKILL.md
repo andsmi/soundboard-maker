@@ -131,7 +131,13 @@ The page should feel like the film before anyone taps. In the board's folder:
 - `theme.css`: at least override the `:root` variables listed at the top of `assets/template.html`. Match the chosen look, including lettering font, frame and corners.
 - `backdrop.html` (optional): a fixed scene behind the panels. `examples/snowy-city/` shows a snowy city with lights. Do not reuse it for another film. No outside files or fonts; the page has to work as one file.
 
-`sb serve SLUG` in the background opens it at 127.0.0.1:6540 with a "Change pictures" mode; new picks save to `board.json`. It is only reachable from this computer; to try it on a phone, use a private tunnel the user already has.
+`sb serve SLUG` in the background opens it at 127.0.0.1:6540 with a "Change pictures" mode (the picture-and-pencil icon); new picks save to `board.json`. It is only reachable from this computer; to try it on a phone, use a private tunnel the user already has.
+
+**Originals.** The packed page of a `public-domain` board also carries a small copy of each still, and the icon button swaps the drawings for them. Home video boards carry only the drawings and show no button, so the real pictures of the family stay private. Set `"originals": true` or `false` in `board.json` to change that; for a home video, ask first.
+
+**Made with.** Every board ends with a "Made with Soundboard Skill" line that links to this skill on GitHub. Tell the user it is there. If they do not want it, set `"made_with": false`.
+
+If the header picture has lettering in it, crop it out with `"header": {"clip": "ID", "crop": [left, top, right, bottom]}` (0 to 1), so no half words show behind the title.
 
 Look at it at phone width and about 1100 wide: title and small text readable against the background, no face covered or cropped away, no sideways scroll. Tap through every button once.
 

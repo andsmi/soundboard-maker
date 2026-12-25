@@ -21,6 +21,20 @@ It works on old films too, if they are in the public domain or you have the righ
 
 > Boards you put on the web count their views on a [public stats page](https://andsmi.goatcounter.com) unless you ask us not to. [What is counted, and how to turn it off](#this-skill-counts-views).
 
+## Examples
+
+Five finished boards are in [`examples/`](examples). Each is one file: download it and open it in a browser.
+
+| Board | Video | Pictures |
+|---|---|---|
+| [The Wedding, 1994](examples/wedding-1994.html) | Home video | 1990s animated fairy tale |
+| [Family Christmas, 1999](examples/family-christmas-1999.html) | Home video | 3D animated movie |
+| [Reefer Madness](examples/reefer-madness.html) | 1930s film, public domain | Exploitation movie poster |
+| [Night of the Living Dead](examples/night-of-the-living-dead.html) | 1968 film, public domain | Horror comic |
+| [Reagan One-Liners](examples/reagan-one-liners.html) | White House recordings, public domain | Newspaper cartoon |
+
+On the three public domain boards, the picture button swaps the drawings for the original stills. The family boards only have the drawings.
+
 ## Install
 
 ```bash
