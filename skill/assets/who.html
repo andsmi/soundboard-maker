@@ -36,9 +36,9 @@ function card(i){
  let k=i.who&&i.who.at?i.who.frame:i.pick;im.alt='';prev.ariaLabel='Earlier picture';next.ariaLabel='Later picture';
  im.onload=()=>f.style.setProperty('--r',im.naturalWidth+'/'+im.naturalHeight);
  const show=()=>{im.src=i.pics?i.pics[k]:`frames/${i.id}_${k}.jpg`;const w=i.who;ring.hidden=!(w&&w.at&&w.frame===k);if(!ring.hidden){ring.style.left=100*w.at[0]+'%';ring.style.top=100*w.at[1]+'%'}
-  off.setAttribute('aria-pressed',!!(w&&w.off));prev.disabled=k<=0;next.disabled=k>=last;c.classList.toggle('out',!!i.drop);f.ariaLabel='Tap the person who says: '+i.phrase};
+  off.setAttribute('aria-pressed',!!(w&&w.off));off.textContent=w&&w.off?'✓ Voice is offscreen':'Voice is offscreen';prev.disabled=k<=0;next.disabled=k>=last;c.classList.toggle('out',!!i.drop);f.ariaLabel='Tap the person who says: '+i.phrase};
  f.onclick=e=>{if(!e.detail)return;const b=im.getBoundingClientRect(),n=v=>Math.min(1,Math.max(0,+v.toFixed(3)));save(i,{who:{frame:k,at:[n((e.clientX-b.left)/b.width),n((e.clientY-b.top)/b.height)]}});show()};
- off.onclick=()=>{save(i,{who:i.who&&i.who.off?null:{off:true}});show()};prev.onclick=()=>{k--;show()};next.onclick=()=>{k++;show()};
+ off.onclick=()=>{save(i,{who:{off:true}});show()};prev.onclick=()=>{k--;show()};next.onclick=()=>{k++;show()};
  play.onclick=()=>{const was=now===play;stop();if(was)return;a.src=i.file;now=play;play.textContent='Stop';a.play().catch(e=>{if(e.name!=='AbortError'){stop();say('Could not play that one.')}})};
  const field=(t,tag,key)=>{const l=el('label','',t),x=el(tag);x.value=i[key]==='?'?'':i[key]||'';if(tag==='input')x.setAttribute('list','names');else x.rows=2;x.onchange=()=>{const v=x.value.trim();if(v||key==='character')save(i,{[key]:v||'?'});names()};l.append(x);return l};
  const keep=el('label','keep'),q=el('input');q.type='checkbox';q.checked=!i.drop;q.onchange=()=>{save(i,{drop:!q.checked});show()};keep.append(q,'Keep this one');

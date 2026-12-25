@@ -565,11 +565,11 @@ def cmd_comics(a):
 
 
 # ---------- the page ----------
-def picture(p, width, crop=None):
+def picture(p, width, crop=None, quality=78):
     from PIL import Image
     im = Image.open(p).convert("RGB")
     if crop: im = im.crop(tuple(int(v * s) for v, s in zip(crop, im.size * 2)))
-    im.thumbnail((width, width)); o = io.BytesIO(); im.save(o, "WEBP", quality=78, method=4); return o.getvalue()
+    im.thumbnail((width, width)); o = io.BytesIO(); im.save(o, "WEBP", quality=quality, method=4); return o.getvalue()
 
 
 def uri(b, t): return f"data:{t};base64," + base64.b64encode(b).decode()
@@ -678,6 +678,11 @@ def make_own(b):
 <p class="more"><a href="{REPO}" target="_blank" rel="noopener">How it works, on GitHub</a></p></dialog>'''
 
 
+def made_with(b):
+    """The line at the bottom of every board. Off with "made_with": false."""
+    return f'<p id="made"><a href="{REPO}" target="_blank" rel="noopener">Made with Soundboard Skill<br><b>{REPO.removeprefix("https://")}</b></a></p>' if b.get("made_with", True) else ""
+
+
 STATS = "https://andsmi.goatcounter.com"
 STYLES = {"comic": "Comic book", "animat": "Animated movie", "magazine": "Magazine cover", "newspaper": "Newspaper cartoon", "editorial": "Newspaper cartoon", "caricature": "Caricature", "woodcut": "Woodcut", "poster": "Movie poster", "watercolor": "Watercolor", "pencil": "Pencil drawing", "noir": "Film noir"}
 FILMS = {"own": "home video", "public-domain": "public domain", "licensed": "licensed video"}
@@ -706,6 +711,16 @@ if(location.protocol!=='https:'||!h.includes('.')||/^[\\d.]+$|:|\\.(local|lan|in
 const i=new Image();i.referrerPolicy='no-referrer';i.src=c.to+'?'+new URLSearchParams({{p:'/'+h+'/'+c.id,t:c.t,rnd:Math.random().toString(36).slice(2)}})}})({v})</script>'''
 
 
+def originals(b):
+    """Whether the one-file page also carries the video's own stills, with a button to see them. Home videos: only if the user says so."""
+    return bool(b.get("originals", b.get("rights") == "public-domain")) and any(drawn(b, i) for i in items(b))
+
+
+def sound(p):
+    """A clip at half the size, for the one-file page. One voice needs no more than 64 kbit/s."""
+    return subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-map", "0:a", "-map_metadata", "-1", "-ac", "1", "-b:a", "64k", "-f", "mp3", "-"], check=True, stdout=subprocess.PIPE).stdout
+
+
 def page(b, packed, url=None):
     d = b["_dir"]; s = (ASSETS / "template.html").read_text(); h = b.get("header"); head = ""
     if h:
@@ -718,10 +733,10 @@ def page(b, packed, url=None):
         for i in x["items"]:
             art = drawn(b, i); c = d / f"clips/{i['id']}.mp3"
             if not c.exists(): die(f"{i['id']} has no sound yet: run cut")
-            y["items"].append({k: i.get(k) for k in ("id", "phrase", "character", "description", "focus")} | dict(drawn=bool(art) and lettered(b), art=uri(picture(art or still(b, i), 640), "image/webp"), file=uri(c.read_bytes(), "audio/mpeg")))
+            y["items"].append({k: i.get(k) for k in ("id", "phrase", "character", "description", "focus")} | dict(drawn=bool(art) and lettered(b), art=uri(picture(art or still(b, i), 640), "image/webp"), file=uri(sound(c), "audio/mpeg")) | (dict(photo=uri(picture(still(b, i), 640, quality=60), "image/webp")) if art and originals(b) else {}))
     lines = b.get("title_lines") or [b["title"]]
-    for k, v in {"{{TITLE}}": html.escape(b["title"]), "<!--{{META}}-->": meta(b, url) if packed else "", "<!--{{TIP}}-->": tip(b), "<!--{{OWN}}-->": make_own(b), "<!--{{COUNT}}-->": counter(b) if packed else "", "{{H1}}": " ".join(f"<span>{html.escape(x)}</span>" for x in lines), "/*{{THEME}}*/": own("theme.css"), "<!--{{HEADER}}-->": head,
-                 "<!--{{BACKDROP}}-->": own("backdrop.html"), "{{EDIT}}": "hidden" if packed else "", "{{DATA}}": json.dumps(data, ensure_ascii=False).replace("</", "<\\/") if packed else ""}.items(): s = s.replace(k, v)
+    for k, v in {"{{TITLE}}": html.escape(b["title"]), "<!--{{META}}-->": meta(b, url) if packed else "", "<!--{{TIP}}-->": tip(b), "<!--{{OWN}}-->": make_own(b), "<!--{{MADE}}-->": made_with(b), "<!--{{COUNT}}-->": counter(b) if packed else "", "{{H1}}": " ".join(f"<span>{html.escape(x)}</span>" for x in lines), "/*{{THEME}}*/": own("theme.css"), "<!--{{HEADER}}-->": head,
+                 "<!--{{BACKDROP}}-->": own("backdrop.html"), "{{EDIT}}": "hidden" if packed and not originals(b) else "", "{{DATA}}": json.dumps(data, ensure_ascii=False).replace("</", "<\\/") if packed else ""}.items(): s = s.replace(k, v)
     return s
 
 
@@ -785,12 +800,20 @@ def cmd_who(a):
 
 def cmd_serve(a):
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-    d = load(a.slug)["_dir"]; lock = threading.Lock()
+    d = load(a.slug)["_dir"]; lock = threading.Lock(); small = {}; shrink = threading.Semaphore(3)
     class H(SimpleHTTPRequestHandler):
         def __init__(self, *x, **k): super().__init__(*x, directory=str(d), **k)
         def log_message(self, *x): pass
         def end_headers(self): self.send_header("Cache-Control", "no-cache"); super().end_headers()
         def out(self, body, t): self.send_response(200); self.send_header("Content-Type", t); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+        def drawing(self, f):  # drawings are about 3 MB each, so send a small copy. Originals stay on disk
+            try: t = f.stat().st_mtime_ns
+            except OSError: return self.send_error(404)
+            tag = f'"{t}"'
+            if self.headers.get("If-None-Match") == tag: self.send_response(304); self.send_header("ETag", tag); return self.end_headers()
+            with shrink:
+                if small.get(f, (0,))[0] != t: small[f] = (t, picture(f, 1000))
+            body = small[f][1]; self.send_response(200); self.send_header("Content-Type", "image/webp"); self.send_header("Content-Length", str(len(body))); self.send_header("ETag", tag); self.end_headers(); self.wfile.write(body)
         def do_GET(self):
             p = urllib.parse.urlparse(self.path).path
             if p == "/": return self.out(page(load(a.slug), False).encode(), "text/html; charset=utf-8")
@@ -800,6 +823,7 @@ def cmd_serve(a):
                 for x in b["buttons"]:
                     L.append({"title": x.get("title"), "items": [{k: i.get(k) for k in ("id", "phrase", "character", "description", "frames", "pick", "focus", "who", "drop")} | dict(file=f"clips/{i['id']}.mp3", comic=f"comics/{i['id']}.png" if drawn(b, i) else None, comicFrame=i.get("pick"), reframe=bool(reframed(b, i)), plain=not lettered(b)) for i in x["items"]]})
                 return self.out(json.dumps(L).encode(), "application/json")
+            if re.fullmatch(r"/comics/[a-z0-9_-]+\.png", p): return self.drawing(d / p[1:])
             if re.fullmatch(r"/(clips|comics|frames|reframes)/[a-z0-9_-]+\.(mp3|png|jpg)", p): return super().do_GET()
             self.send_error(404)
         def do_HEAD(self): self.send_error(405)
